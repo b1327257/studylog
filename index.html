@@ -348,6 +348,51 @@ textarea{min-height:100px;font-size:13.5px;line-height:1.55}
 .cf-snw3{animation:snw 4.2s linear infinite 3.1s}
 .cf-ffl1{animation:ffl 2.4s ease-in-out infinite}
 .cf-ffl2{animation:ffl 3.1s ease-in-out infinite .9s}
+.cf-anm{transform-box:fill-box;transform-origin:bottom center}
+.cf-roam0{animation:cfRoamL 7.2s ease-in-out infinite}
+.cf-roam1{animation:cfRoamR 8.4s ease-in-out infinite}
+.cf-hop{animation:cfHop 4.6s ease-in-out infinite}
+.cf-sway{animation:cfSway 5.2s ease-in-out infinite}
+@keyframes cfRoamL{
+  0%,14%{transform:translate(0px,0px)}
+  22%{transform:translate(-1.5px,-1px)}
+  30%{transform:translate(-3px,0px)}
+  38%{transform:translate(-4.5px,-1px)}
+  46%,62%{transform:translate(-5px,0px)}
+  70%{transform:translate(-3.5px,-1px)}
+  78%{transform:translate(-2px,0px)}
+  86%{transform:translate(-0.8px,-1px)}
+  94%,100%{transform:translate(0px,0px)}
+}
+@keyframes cfRoamR{
+  0%,16%{transform:translate(0px,0px)}
+  24%{transform:translate(1.5px,-1px)}
+  32%{transform:translate(3px,0px)}
+  40%{transform:translate(4.5px,-1px)}
+  48%,64%{transform:translate(5px,0px)}
+  72%{transform:translate(3.5px,-1px)}
+  80%{transform:translate(2px,0px)}
+  88%{transform:translate(0.8px,-1px)}
+  95%,100%{transform:translate(0px,0px)}
+}
+@keyframes cfHop{
+  0%,22%{transform:translate(0px,0px)}
+  28%{transform:translate(1.2px,-2px)}
+  34%{transform:translate(2.5px,0px)}
+  40%{transform:translate(3.5px,-1.8px)}
+  46%,68%{transform:translate(4px,0px)}
+  74%{transform:translate(2.6px,-2px)}
+  80%{transform:translate(1.2px,0px)}
+  86%{transform:translate(0.4px,-1.5px)}
+  92%,100%{transform:translate(0px,0px)}
+}
+@keyframes cfSway{
+  0%,35%{transform:translate(0px,0px)}
+  48%{transform:translate(0px,-1.2px)}
+  60%,82%{transform:translate(0px,0px)}
+  90%{transform:translate(0px,-0.8px)}
+  100%{transform:translate(0px,0px)}
+}
 .pm-cp-it.rare{border-color:rgba(245,158,11,.55);background:linear-gradient(135deg,var(--surf),rgba(254,243,199,.35))}
 .pm-ac-it{background:var(--surf);border:0.5px solid var(--bd);border-radius:10px;padding:7px 8px;font-size:11px;display:flex;align-items:center;gap:6px}
 .pm-ac-it.lk{opacity:.48}
@@ -1773,7 +1818,8 @@ function logShelfHTML(selId,onSelectFn){
 const PET_STAGES=[{lv:1,min:0,next:10,name:'ちいさなたまご'},{lv:2,min:10,next:50,name:'ことばのしずく'},{lv:3,min:50,next:150,name:'まなびの幼精'},{lv:4,min:150,next:300,name:'ちえの羽精'},{lv:5,min:300,next:500,name:'ほしよみの賢精'},{lv:6,min:500,next:500,name:'叡智の大精霊'}];
 const PET_ACCS=[{h:25,icon:'🌱',name:'若葉のしおり'},{h:50,icon:'📘',name:'知恵のミニ本'},{h:75,icon:'🪶',name:'ひらめきの羽根ペン'},{h:100,icon:'✨',name:'百時間の星粒'},{h:125,icon:'🍀',name:'四つ葉のチャーム'},{h:150,icon:'🧣',name:'探究者のマント'},{h:200,icon:'🔮',name:'記憶のオーブ'},{h:250,icon:'🌙',name:'月光のランタン'},{h:300,icon:'🔯',name:'知恵の紋章'},{h:350,icon:'🪐',name:'惑星のリング'},{h:400,icon:'🌟',name:'大賢者の星冠'},{h:500,icon:'👑',name:'完成の王冠と光書'}];
 function calcPetLv(h){for(let i=PET_STAGES.length-1;i>=0;i--)if(h>=PET_STAGES[i].min)return PET_STAGES[i].lv;return 1}
-function topMatInfo(){if(!S.mats.length)return{color:'#059669',title:''};const byM={};S.logs.forEach(l=>byM[l.mid]=(byM[l.mid]||0)+l.sec);let best=S.mats[0],max=-1;S.mats.forEach(m=>{const s=byM[m.id]||0;if(s>max){max=s;best=m}});return{color:col(best),title:best.title}}
+const PET_BASE_COLOR='#059669';
+function topMatInfo(){return{color:PET_BASE_COLOR,title:''}}
 function petSleeping(){if(S.timer||!S.logs.length)return false;return (Date.now()-Math.max(...S.logs.map(l=>l.t+l.sec*1000)))>24*36e5}
 const MOOD_LABEL={happy:'ほくほく',normal:'ふつう',hungry:'ぺこぺこ',weak:'ぐったり'};
 function foodLevel(){
@@ -1876,30 +1922,39 @@ function roomSVG(h,f,c,dark){
   else if(tod==='evening')s+=R(39,17,4,4,'#ffe08a')+R(48,11,5,1,'#ffc9a0');
   else s+=R(49,10,3,3,'#fff6c2')+R(40,10,1,1,'#fff')+R(42,18,1,1,'#fff')+R(51,19,1,1,'#fff')+R(44,12,1,1,'#fff');
   s+=R(45,8,2,14,'#8a6a45')+R(38,14,16,2,'#8a6a45')+R(34,24,24,2,'#a67449');
-  if(h>=200)s+=R(48,21,3,3,'#a5b4fc')+R(48,21,1,1,'#fff');
-  if(h>=500)s+=R(10,9,12,14,'#8a6a45')+R(11,10,10,12,'#1b2559')+R(15,13,2,4,'#fbbf24')+R(14,14,4,2,'#fbbf24');
-  if(h>=300){for(let i=0;i<6;i++)s+=R(22+i,27-i,2,2,'#d97706');s+=R(28,21,2,2,'#5aa9f0')+R(25,29,1,6,'#6b4f2d')+R(27,29,1,6,'#6b4f2d')}
-  if(h>=100){s+=R(0,2,96,1,'#6b4f2d');const gc=['#fbbf24','#ef4444','#5aa9f0','#22c55e'];for(let x=3,i=0;x<96;x+=6,i++)s+=R(x,3,2,2,gc[i%4])}
+  if(h>=500)s+=R(10,9,11,13,'#8a6a45')+R(11,10,9,11,'#1b2559')+R(15,13,2,4,'#fbbf24')+R(14,14,4,2,'#fbbf24');
+  if(h>=300){for(let i=0;i<5;i++)s+=R(23+i,27-i,2,2,'#d97706');s+=R(28,22,2,2,'#5aa9f0')+R(25,29,1,6,'#6b4f2d')+R(27,29,1,6,'#6b4f2d')}
+  if(h>=100){s+=R(0,2,96,1,'#a68a64',.75);const gc=['#f59e0b','#86efac','#93c5fd','#fda4af'];for(let x=6,i=0;x<92;x+=12,i++)s+=R(x,3,2,2,gc[i%4],.85)}
   s+=R(64,11,28,2,'#8a5a3a');
   const mc=S.mats.slice(0,8).map(m=>col(m));['#059669','#3b82f6','#f59e0b','#ef4444','#8b5cf6'].forEach(d=>{if(mc.length<5)mc.push(d)});
   mc.slice(0,8).forEach((cl,i)=>{const hh=4+(i%3);s+=R(66+i*3,11-hh,2,hh,cl)+R(66+i*3,11-hh,2,1,'#fff',.35)});
   s+=R(2,33,3,16,'#8a5a3a')+R(2,47,30,2,'#8a5a3a')+R(5,49,2,2,'#6b4f2d')+R(29,49,2,2,'#6b4f2d')+R(5,40,27,7,'#f8f4ea')+R(13,40,19,7,c)+R(13,40,19,1,'#fff',.35)+R(6,38,8,3,'#fff')+R(6,40,8,1,'#e8e0d0');
   s+=R(63,40,30,2,'#000',.12)+R(62,25,32,2,'#8a5a3a')+R(62,27,32,1,'#6b4f2d')+R(64,28,2,13,'#6b4f2d')+R(90,28,2,13,'#6b4f2d')+R(66,28,15,4,'#a67449')+R(66,31,15,1,'#7a5432')+R(72,29,3,1,'#fbbf24')+R(81,28,9,12,'#9c6b40')+R(81,28,1,12,'#6b4f2d')+R(82,29,8,3,'#b37d4e')+R(85,30,2,1,'#fbbf24')+R(82,33,8,3,'#b37d4e')+R(85,34,2,1,'#fbbf24')+R(82,37,8,3,'#b37d4e')+R(85,38,2,1,'#fbbf24');
-  s+=R(64,23,9,2,mc[0])+R(65,21,8,2,mc[1])+R(64,19,9,2,mc[2])+R(75,23,9,2,'#fff')+R(79,22,1,3,'#8a5a3a')+R(89,17,1,8,'#6b4f2d')+R(87,15,6,3,'#fbbf24');
+  s+=R(65,23,8,2,mc[0])+R(66,21,7,2,mc[1])+R(76,23,8,2,'#fff')+R(89,17,1,8,'#6b4f2d')+R(87,15,6,3,'#fbbf24');
   if(h>=25)s+=R(34,46,5,4,'#c0714a')+R(35,41,3,5,'#22c55e')+R(33,43,2,2,'#22c55e')+R(38,43,2,2,'#22c55e');
   s+=R(42,47,20,1,'#c97b7b')+R(41,48,22,3,'#e9a3a3')+R(42,51,20,1,'#c97b7b')+R(45,50,8,2,'#f3e8d0')+R(46,52,6,1,'#8a5a3a');
   if(f>=30)s+=R(46,49,6,1,'#e0a35a');
-  // 焚き火のおみやげ（ON時のみ、机や棚・窓辺に小さく上品に配置）
+  // 焚き火のおみやげ（ごちゃつき防止のため、重ならない3スポットへ最大3点まで日替わりで上品に配置）
   const cf=(S.pet&&S.pet.campFriends)||{},showS=!(S.pet&&S.pet.showSouvenirs===false);
-  if(showS){
-    if(cf.bird)s+=R(76,20,1,3,'#38bdf8')+R(77,19,1,3,'#0284c7')+R(75,22,1,1,'#bae6fd');
-    if(cf.squirrel)s+=R(64,17,3,2,'#d97706')+R(64,16,3,1,'#92400e')+R(65,15,1,1,'#78350f');
-    if(cf.rabbit)s+=R(38,20,1,3,'#22c55e')+R(37,19,3,1,'#fff')+R(38,18,1,2,'#fef08a');
-    if(cf.fox)s+=R(85,20,3,4,'#475569')+R(86,21,1,2,'#fbbf24')+R(85,19,3,1,'#334155');
-    if(cf.owl)s+=R(53,20,3,3,'#fde047')+R(54,19,1,5,'#fef08a',.8)+R(52,21,5,1,'#fef08a',.8);
-    if(cf.ermine)s+=R(42,20,3,3,'#bae6fd')+R(43,19,1,5,'#e0f2fe')+R(41,21,5,1,'#e0f2fe'); // 雪の結晶ガラス
-    if(cf.fawn)s+=R(71,19,3,3,'#fde047')+R(72,18,1,1,'#d97706')+R(72,22,1,1,'#f59e0b'); // 月光のベル
-    if(cf.cat)s+=R(82,21,3,3,'#334155',.65)+R(83,22,1,1,'#bef264')+R(82,20,3,1,'#92400e'); // ホタルの小瓶
+  const unlockedS=['bird','squirrel','rabbit','fox','owl','ermine','fawn','cat'].filter(k=>cf[k]);
+  if(showS&&unlockedS.length){
+    const daySeed=Number(srsToday().replace(/-/g,''))||0;
+    const pickedS=[];
+    for(let i=0;i<Math.min(3,unlockedS.length);i++)pickedS.push(unlockedS[(daySeed+i)%unlockedS.length]);
+    const spots=[[38,21],[52,21],[82,21]]; // 窓辺左・窓辺右・机の右奥（重なりゼロ）
+    const drawS=(id,x,y)=>{
+      if(id==='bird')return R(x,y,1,3,'#38bdf8')+R(x+1,y-1,1,3,'#0284c7')+R(x-1,y+2,1,1,'#bae6fd');
+      if(id==='squirrel')return R(x,y+1,3,2,'#d97706')+R(x,y,3,1,'#92400e')+R(x+1,y-1,1,1,'#78350f');
+      if(id==='rabbit')return R(x+1,y,1,3,'#22c55e')+R(x,y-1,3,1,'#fff')+R(x+1,y-2,1,2,'#fef08a');
+      if(id==='fox')return R(x,y,3,3,'#475569')+R(x+1,y+1,1,1,'#fbbf24')+R(x,y-1,3,1,'#334155');
+      if(id==='owl')return R(x,y,3,3,'#fde047')+R(x+1,y-1,1,4,'#fef08a',.85);
+      if(id==='ermine')return R(x,y,3,3,'#bae6fd')+R(x+1,y-1,1,4,'#e0f2fe');
+      if(id==='fawn')return R(x,y,3,3,'#fde047')+R(x+1,y-1,1,1,'#d97706')+R(x+1,y+2,1,1,'#f59e0b');
+      return R(x,y,3,3,'#334155',.65)+R(x+1,y+1,1,1,'#bef264')+R(x,y-1,3,1,'#92400e');
+    };
+    pickedS.forEach((id,i)=>{const sp=spots[i];s+=drawS(id,sp[0],sp[1])});
+  }else if(h>=200){
+    s+=R(48,21,3,3,'#a5b4fc')+R(48,21,1,1,'#fff');
   }
   // 分散学習全クリの日替わりごちそう（ラグの上・ごはん皿の横）
   if(S.pet&&S.pet.feastDate===srsToday()){
@@ -1914,14 +1969,37 @@ function roomSVG(h,f,c,dark){
   return s;
 }
 function drawCampAnimal(R,id,x,y){
-  if(id==='bird')return R(x,y,4,3,'#0284c7')+R(x+1,y-1,3,2,'#38bdf8')+R(x+4,y,1,1,'#fbbf24')+R(x+2,y,1,1,'#0f172a')+R(x-1,y+1,1,2,'#0369a1');
-  if(id==='squirrel')return R(x,y,4,4,'#b45309')+R(x+1,y-2,3,2,'#d97706')+R(x+1,y-1,1,1,'#0f172a')+R(x+4,y-1,2,4,'#92400e')+R(x+5,y-3,2,3,'#b45309')+R(x-1,y+2,1,1,'#fde047');
-  if(id==='rabbit')return R(x,y,5,4,'#f8fafc')+R(x+1,y-3,1,3,'#f8fafc')+R(x+3,y-3,1,3,'#f8fafc')+R(x+1,y+1,1,1,'#0f172a')+R(x+5,y+2,1,2,'#e2e8f0');
-  if(id==='fox')return R(x,y,6,5,'#ea580c')+R(x,y-2,4,3,'#f97316')+R(x,y-3,1,1,'#ea580c')+R(x+3,y-3,1,1,'#ea580c')+R(x+1,y-1,1,1,'#0f172a')+R(x+1,y,2,1,'#fff')+R(x+6,y+2,3,3,'#f97316')+R(x+8,y+2,2,2,'#fff');
-  if(id==='ermine')return R(x,y+1,6,3,'#ffffff')+R(x,y-1,3,2,'#ffffff')+R(x+1,y,1,1,'#0f172a')+R(x+6,y+2,2,1,'#ffffff')+R(x+8,y+2,1,1,'#0f172a');
-  if(id==='fawn')return R(x,y,6,4,'#b45309')+R(x+1,y+1,1,1,'#fef3c7')+R(x+3,y+1,1,1,'#fef3c7')+R(x,y-3,3,3,'#d97706')+R(x,y-4,1,1,'#92400e')+R(x+2,y-4,1,1,'#92400e')+R(x+1,y-2,1,1,'#0f172a')+R(x+1,y+4,1,2,'#78350f')+R(x+4,y+4,1,2,'#78350f');
-  if(id==='cat')return R(x,y,6,4,'#a16207')+R(x+1,y+1,1,2,'#713f12')+R(x+3,y+1,1,2,'#713f12')+R(x,y-2,4,3,'#ca8a04')+R(x,y-3,1,1,'#713f12')+R(x+3,y-3,1,1,'#713f12')+R(x+1,y-1,1,1,'#bef264')+R(x+6,y+1,2,2,'#854d0e');
-  return R(x,y,5,5,'#f8fafc')+R(x+1,y-1,3,1,'#e2e8f0')+R(x+1,y+1,1,1,'#f59e0b')+R(x+3,y+1,1,1,'#f59e0b')+R(x+2,y+2,1,1,'#d97706')+R(x,y+3,5,1,'#cbd5e1');
+  const sh=R(x,y+4,5,1,'#000',.2);
+  if(id==='bird'){
+    // 青いことり（正面2つ目＋くちばし＋翼）
+    return sh+R(x-1,y+1,1,2,'#0369a1')+R(x+5,y+1,1,2,'#0369a1')+R(x,y-1,5,4,'#38bdf8')+R(x+1,y+1,3,2,'#e0f2fe')+R(x+1,y,1,1,'#0f172a')+R(x+3,y,1,1,'#0f172a')+R(x+2,y+1,1,1,'#fbbf24')+R(x+1,y+3,1,1,'#d97706')+R(x+3,y+3,1,1,'#d97706');
+  }
+  if(id==='squirrel'){
+    // りす（正面2つ目＋丸耳＋ふさふさ尻尾＋どんぐり）
+    return sh+R(x+5,y-2,2,4,'#92400e')+R(x+6,y-3,2,3,'#b45309')+R(x,y-3,1,1,'#92400e')+R(x+4,y-3,1,1,'#92400e')+R(x,y-2,5,3,'#d97706')+R(x,y+1,5,3,'#b45309')+R(x+1,y+1,3,2,'#fef3c7')+R(x+1,y-1,1,1,'#0f172a')+R(x+3,y-1,1,1,'#0f172a')+R(x+2,y,1,1,'#78350f')+R(x+2,y+2,1,1,'#fde047');
+  }
+  if(id==='rabbit'){
+    // うさぎ（正面2つ目＋長い両耳＋ピンク鼻）
+    return sh+R(x+1,y-5,1,3,'#f8fafc')+R(x+3,y-5,1,3,'#f8fafc')+R(x+1,y-4,1,1,'#fbcfe8')+R(x+3,y-4,1,1,'#fbcfe8')+R(x,y-2,5,6,'#f8fafc')+R(x+1,y-1,1,1,'#0f172a')+R(x+3,y-1,1,1,'#0f172a')+R(x+2,y,1,1,'#f472b6')+R(x+5,y+2,1,2,'#e2e8f0');
+  }
+  if(id==='fox'){
+    // きつね（正面2つ目＋三角耳＋白い頬＋大きな尾）
+    return sh+R(x+5,y+1,3,3,'#f97316')+R(x+7,y+1,2,2,'#fff')+R(x,y-3,1,1,'#7c2d12')+R(x+4,y-3,1,1,'#7c2d12')+R(x,y-2,5,3,'#f97316')+R(x,y,5,1,'#fff')+R(x,y+1,5,3,'#ea580c')+R(x+1,y+1,3,2,'#fff')+R(x+1,y-1,1,1,'#0f172a')+R(x+3,y-1,1,1,'#0f172a')+R(x+2,y,1,1,'#0f172a');
+  }
+  if(id==='ermine'){
+    // オコジョ（正面2つ目＋丸耳＋真っ白な体＋黒い尻尾先）
+    return sh+R(x+5,y+2,2,1,'#ffffff')+R(x+7,y+2,1,1,'#0f172a')+R(x,y-2,1,1,'#e2e8f0')+R(x+4,y-2,1,1,'#e2e8f0')+R(x,y-1,5,5,'#ffffff')+R(x+1,y,1,1,'#0f172a')+R(x+3,y,1,1,'#0f172a')+R(x+2,y+1,1,1,'#f472b6');
+  }
+  if(id==='fawn'){
+    // こじか（正面2つ目＋耳＋鹿の子模様＋細い足）
+    return R(x,y+5,5,1,'#000',.2)+R(x,y-4,1,1,'#92400e')+R(x+4,y-4,1,1,'#92400e')+R(x,y-3,5,3,'#d97706')+R(x+1,y-2,1,1,'#0f172a')+R(x+3,y-2,1,1,'#0f172a')+R(x+2,y-1,1,1,'#451a03')+R(x,y,5,3,'#b45309')+R(x+1,y+1,1,1,'#fef3c7')+R(x+3,y+1,1,1,'#fef3c7')+R(x+1,y+3,1,2,'#78350f')+R(x+3,y+3,1,2,'#78350f');
+  }
+  if(id==='cat'){
+    // やまねこ（正面2つ目・緑光る目＋しま模様＋しっぽ）
+    return sh+R(x+5,y+1,2,2,'#854d0e')+R(x+6,y,1,2,'#713f12')+R(x,y-3,1,1,'#713f12')+R(x+4,y-3,1,1,'#713f12')+R(x,y-2,5,3,'#ca8a04')+R(x,y+1,5,3,'#a16207')+R(x+1,y+1,1,2,'#713f12')+R(x+3,y+1,1,2,'#713f12')+R(x+1,y-1,1,1,'#bef264')+R(x+3,y-1,1,1,'#bef264')+R(x+2,y,1,1,'#f472b6');
+  }
+  // ふくろう（正面2つ目・琥珀色の大きな目＋羽角）
+  return sh+R(x,y-2,1,1,'#cbd5e1')+R(x+4,y-2,1,1,'#cbd5e1')+R(x,y-1,5,5,'#f8fafc')+R(x+1,y,1,1,'#f59e0b')+R(x+3,y,1,1,'#f59e0b')+R(x+2,y+1,1,1,'#d97706')+R(x,y+2,5,1,'#e2e8f0');
 }
 function campSVG(sec,goalMin,guests,weather){
   const R=(x,y,w,h,fl,op)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fl}"${op!=null?` opacity="${op}"`:''}/>`;
@@ -1969,7 +2047,9 @@ function campSVG(sec,goalMin,guests,weather){
   s+=`<rect class="cf-spk2" x="50" y="33" width="1" height="1" fill="#fb923c"/>`;
   list.forEach((g,idx)=>{
     const sp=CAMP_SPOTS[g.spot!=null?g.spot:(idx%CAMP_SPOTS.length)]||CAMP_SPOTS[0];
-    s+=drawCampAnimal(R,g.id,sp[0],sp[1]);
+    const cls=(g.id==='bird'||g.id==='rabbit')?'cf-hop':(g.id==='owl')?'cf-sway':(sp[0]>48?'cf-roam0':'cf-roam1');
+    const delay=((idx*0.7)%3.5).toFixed(2);
+    s+=`<g class="cf-anm ${cls}" style="animation-delay:${delay}s">${drawCampAnimal(R,g.id,sp[0],sp[1])}</g>`;
   });
   return s;
 }
@@ -2015,7 +2095,7 @@ function openPetModal(){
     <div class="pm-grid">${PET_STAGES.map(s=>{const ok=s.lv<=maxUnlocked,on=ok&&dispLv===s.lv;return `<div class="pm-st ${on?'on':''} ${ok?'':'lk'}" onclick="${ok?`setPetView(${s.lv})`:''}">${petSVG(s.lv,ok?Math.max(h,s.min):s.min,tmInfo.color,false,false,ok?{...petOpt(),mood:'normal'}:{mood:'normal'})}<div><b>Lv.${s.lv} ${ok?esc(s.name):'？？？'}</b></div><div class="sub" style="font-size:10px">${s.min}時間〜</div></div>`}).join('')}</div>
     <div style="display:flex;align-items:center;justify-content:space-between;margin:14px 0 4px">
       <div class="sub" style="font-weight:700">🔥 焚き火の仲間・おみやげ</div>
-      <button type="button" class="g" style="padding:3px 9px;font-size:11px;border-radius:8px" onclick="toggleSouvenirs()">部屋に飾る: ${S.pet.showSouvenirs===false?'OFF':'ON'}</button>
+      <button type="button" class="g" style="padding:3px 9px;font-size:11px;border-radius:8px" onclick="toggleSouvenirs()">部屋に飾る（最大3点）: ${S.pet.showSouvenirs===false?'OFF':'ON'}</button>
     </div>
     <div class="pm-camp-grid">${CAMP_FRIENDS.map(cf=>{const cnt=(S.pet.campFriends&&S.pet.campFriends[cf.id])||0,ok=cnt>0;return `<div class="pm-cp-it ${ok?(cf.rare?'rare':''):'lk'}"><div class="pm-cp-ico">${cf.ico}</div><div style="min-width:0"><div style="font-weight:700">${ok?`${cf.rare?'★ ':''}${esc(cf.name)}`:'？？？'}</div><div class="sub" style="font-size:10.5px">${ok?`🎁 ${esc(cf.gift)}・${cnt}回`:(cf.hint||(cf.min?`焚き火 ${cf.min}分〜出現`:'焚き火でランダム出現'))}</div></div></div>`}).join('')}</div>
     <div class="sub" style="font-weight:700;margin:14px 0 4px">獲得アイテム・装飾</div>
