@@ -173,9 +173,13 @@ textarea{min-height:100px;font-size:13.5px;line-height:1.55}
 .srs-li-b{flex:1;min-width:0}
 .srs-li-t{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 
-/* 全画面復習オーバーレイ */
-#srsRev{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;flex-direction:column}
-#srsRev.on{display:flex}
+.srs-li-ed{flex:none;width:34px;height:34px;border-radius:10px;background:var(--surf);border:0.5px solid var(--bd);color:var(--sub);font-size:14px;display:flex;align-items:center;justify-content:center;padding:0}
+.srs-li-ed:active{transform:scale(.95)}
+/* 全画面復習・閲覧オーバーレイ */
+#srsRev,#srsView{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;flex-direction:column}
+#srsRev.on,#srsView.on{display:flex}
+.view-nav{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:8px}
+.view-nav button{padding:12px 6px;border-radius:12px;font-size:13.5px;font-weight:700}
 .rev-top{flex:none;background:var(--card);border-bottom:0.5px solid var(--bd);padding:calc(env(safe-area-inset-top,0px) + 10px) calc(env(safe-area-inset-right,0px) + 14px) 10px calc(env(safe-area-inset-left,0px) + 14px);display:flex;align-items:center;gap:8px}
 .rev-prog{flex:1;height:6px;background:var(--surf);border-radius:999px;overflow:hidden}
 .rev-prog i{display:block;height:100%;background:var(--ac);transition:width .2s}
@@ -434,10 +438,11 @@ textarea{min-height:100px;font-size:13.5px;line-height:1.55}
 <main id="main"><div id="v"></div></main>
 <div id="toast"></div><div id="cel"></div>
 <div id="pmod" onclick="if(event.target===this)closePetModal()"></div>
+<div id="srsView"></div>
+<div id="srsRev"></div>
 <div id="srsEditMod" class="mod-bg" onclick="if(event.target===this)srsCloseEdit()"></div>
 <div id="srsTagMod" class="mod-bg" onclick="if(event.target===this)srsCloseTagMod()"></div>
 <div id="cfm" onclick="if(event.target===this)closeCfm()"></div>
-<div id="srsRev"></div>
 <div id="srsLb" onclick="srsCloseLb()">
   <div id="lbStg" class="lb-stage"><img id="lbImg" src="" alt=""></div>
   <div class="lb-hint">タップで戻る</div>
@@ -460,7 +465,7 @@ let im={text:'',rows:null,map:{},unit:'60',out:null,done:''};
 let lbZoom=false;
 
 function srsNewDraft(){return{id:'d_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,6),frontText:'',backText:'',frontImages:[],backImages:[]}}
-let SRS={cards:[],tags:[],media:{},dueOrder:'shuffle',curveMode:'sawtooth',initTiming:'today',selTag:'',regMode:'normal',occ:{img:'',rects:[],sel:-1,title:'',memo:''},drafts:[srsNewDraft()],activeDraft:0,q:'',fTag:'all',fStat:'all',sort:'nextReviewAsc',editId:null,editFImgs:[],editBImgs:[],queue:[],idx:0,hist:[],ansShown:false,peekAll:false,batchLimit:0,batchDone:0,batchPause:false,sessionStart:null,sessionCount:0};
+let SRS={cards:[],tags:[],media:{},dueOrder:'shuffle',curveMode:'sawtooth',initTiming:'today',selTag:'',regMode:'normal',occ:{img:'',rects:[],sel:-1,title:'',memo:''},drafts:[srsNewDraft()],activeDraft:0,q:'',fTag:'all',fStat:'all',sort:'nextReviewAsc',editId:null,editFImgs:[],editBImgs:[],queue:[],idx:0,hist:[],ansShown:false,peekAll:false,batchLimit:0,batchDone:0,batchPause:false,sessionStart:null,sessionCount:0,viewList:[],viewIdx:0,viewShowAns:true,viewPeekAll:false,revScrollMode:'top'};
 
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const p2=n=>String(n).padStart(2,'0'),clk=s=>{s=Math.floor(s);return p2(s/3600|0)+':'+p2((s%3600)/60|0)+':'+p2(s%60)};
@@ -1046,6 +1051,7 @@ function vSrsDue(t,due){
       ${[['shuffle','シャッフル'],['efAsc','定着度順'],['dueAsc','予定日順']].map(([k,lb])=>`<button class="${SRS.dueOrder===k?'on':''}" onclick="srsSetOrder('${k}')">${lb}</button>`).join('')}
     </div>
     ${due.length>5?`<div class="row" style="margin-top:12px"><button class="srs-start" style="margin-top:0;flex:1.4" onclick="srsStartDue(5)">まず5問だけスタート</button><button class="g" style="flex:.8;border-radius:14px;font-size:13.5px" onclick="srsStartDue(0)">全${due.length}件</button></div>`:`<button class="srs-start" onclick="srsStartDue(0)" ${due.length?'':'disabled'}>${due.length?`復習をスタート（${due.length}件）`:'本日の復習は完了しています'}</button>`}
+    ${total?`<button class="g" style="width:100%;margin-top:8px;padding:10px 14px;border-radius:12px;font-size:13px" onclick="srsOpenViewAll()">📖 すべてのカードを閲覧（${total}枚）</button>`:''}
   </div></div>
   <div class="card"><h2><span>記憶定着の進捗</span><span>全 ${total} 枚</span></h2>
     <div class="srs-donut-row">
@@ -1218,7 +1224,7 @@ function occStageHTML(occ,revealed,peekAll,clickable){
     ${occ.rects.map((r,i)=>{
       const isT=i===occ.target;
       const cls=revealed?(isT?'rev-tgt':'rev-oth'+(peekAll?' peek':'')):(isT?'tgt':'oth');
-      const act=(!revealed&&isT&&clickable)?' onclick="SRS.ansShown=true;srsRenderRev()"':'';
+      const act=(!revealed&&isT&&clickable)?' onclick="srsRevealAns()"':'';
       return `<div class="occ-box ${cls}"${act} style="left:${(r.x*100).toFixed(2)}%;top:${(r.y*100).toFixed(2)}%;width:${(r.w*100).toFixed(2)}%;height:${(r.h*100).toFixed(2)}%">${!revealed&&isT?'?':''}</div>`;
     }).join('')}
   </div>`;
@@ -1317,7 +1323,7 @@ function srsAddTag(){
 }
 
 /* カード一覧 */
-function vSrsList(t){
+function srsFilteredList(t){
   const q=SRS.q.trim().toLowerCase();
   let ls=SRS.cards.filter(c=>{
     const tg=c.tag||SRS_UNTAG;
@@ -1334,8 +1340,12 @@ function vSrsList(t){
     if(SRS.sort==='intervalAsc')return (a.interval||0)-(b.interval||0);
     return (a.efactor||2.5)-(b.efactor||2.5);
   });
+  return ls;
+}
+function vSrsList(t){
+  const ls=srsFilteredList(t);
   return `<div class="card">
-    <h2><span>登録カード一覧</span><span>${ls.length} / ${SRS.cards.length}件</span></h2>
+    <h2><span>登録カード一覧</span><div style="display:flex;align-items:center;gap:8px">${ls.length?`<button class="g" style="padding:4px 10px;font-size:11.5px" onclick="srsOpenView('${ls[0].id}')">📖 連続閲覧</button>`:''}<span>${ls.length} / ${SRS.cards.length}件</span></div></h2>
     <input type="search" placeholder="問題・解説を検索..." value="${esc(SRS.q)}" oninput="SRS.q=this.value;render()">
     <div class="row">
       <select onchange="SRS.fTag=this.value;render()"><option value="all">すべてのタグ</option><option value="${SRS_UNTAG}" ${SRS.fTag===SRS_UNTAG?'selected':''}>${SRS_UNTAG}</option>${SRS.tags.map(g=>`<option value="${esc(g)}" ${SRS.fTag===g?'selected':''}>${esc(g)}</option>`).join('')}</select>
@@ -1348,16 +1358,107 @@ function vSrsList(t){
       const dLbl=df<0?`期限超過(${Math.abs(df)}日)`:df===0?'今日復習':(c.interval||0)>21?`定着 ${c.nextReviewDate}`:`次回 ${c.nextReviewDate}`;
       const th=(c.occlusion&&SRS.media[c.occlusion.imgId])||(c.frontImages&&c.frontImages[0])||(c.backImages&&c.backImages[0]);
       const sn=c.frontText?srsStripRich(c.frontText):c.occlusion?`🖼 画像マスク #${c.occlusion.target+1}/${c.occlusion.rects.length}`:`📷 画像問題（${(c.frontImages||[]).length}枚）`;
-      return `<div class="srs-li" onclick="srsOpenEdit('${c.id}')">
+      return `<div class="srs-li" onclick="srsOpenView('${c.id}')">
         ${th?`<img class="srs-li-img" src="${th}" alt="">`:`<div class="srs-li-no">テキスト</div>`}
         <div class="srs-li-b">
           <div style="display:flex;gap:5px;flex-wrap:wrap"><span class="srs-pill bl">${esc(c.tag||SRS_UNTAG)}</span>${c.occlusion?`<span class="srs-pill wn">マスク ${c.occlusion.target+1}/${c.occlusion.rects.length}</span>`:''}<span class="srs-pill ${cls}">${dLbl}</span></div>
           <div class="srs-li-t">${esc(sn)}</div>
           <div class="sub" style="font-size:11px">間隔 ${c.interval||0}日 ／ 反復 ${c.repetition||0}回 ／ EF ${Number(c.efactor||2.5).toFixed(2)}</div>
         </div>
+        <button type="button" class="srs-li-ed" title="編集" aria-label="編集" onclick="event.stopPropagation();srsOpenEdit('${c.id}')">✎</button>
       </div>`;
     }).join(''):'<div class="sub" style="text-align:center;padding:24px 0">該当するカードがありません</div>'}
   </div>`;
+}
+
+/* カード閲覧オーバーレイ（いつでも問題・解説をリッチ表示で閲覧） */
+function srsOpenView(id,listIds){
+  const ids=Array.isArray(listIds)&&listIds.length?listIds:srsFilteredList(srsToday()).map(x=>x.id);
+  SRS.viewList=ids.length?ids:SRS.cards.map(x=>x.id);
+  const idx=SRS.viewList.indexOf(id);
+  SRS.viewIdx=idx>=0?idx:0;
+  SRS.viewShowAns=true;
+  SRS.viewPeekAll=false;
+  $('srsView').classList.add('on');
+  srsRenderView(true);
+}
+function srsOpenViewAll(){
+  const ls=srsFilteredList(srsToday());
+  const list=ls.length?ls:SRS.cards;
+  if(!list.length){toast('登録されたカードがありません');return}
+  srsOpenView(list[0].id,list.map(x=>x.id));
+}
+function srsCloseView(){$('srsView').classList.remove('on')}
+function srsStepView(delta){
+  const n=SRS.viewList.length;if(!n)return;
+  SRS.viewIdx=(SRS.viewIdx+delta+n)%n;
+  SRS.viewPeekAll=false;
+  srsRenderView(true);
+}
+function srsToggleViewAns(){
+  SRS.viewShowAns=!SRS.viewShowAns;
+  srsRenderView(false,SRS.viewShowAns);
+}
+function srsRenderView(resetTop,scrollToAns){
+  SRS.viewList=SRS.viewList.filter(id=>SRS.cards.some(x=>x.id===id));
+  if(!SRS.viewList.length){srsCloseView();return}
+  if(SRS.viewIdx>=SRS.viewList.length)SRS.viewIdx=SRS.viewList.length-1;
+  const c=SRS.cards.find(x=>x.id===SRS.viewList[SRS.viewIdx]);
+  if(!c){srsCloseView();return}
+  const tot=SRS.viewList.length,t=srsToday();
+  const df=srsDiffDays(c.nextReviewDate,t),stL=df<0?`期限超過(${Math.abs(df)}日)`:df===0?'本日予定':`次回 ${c.nextReviewDate}`;
+  const prevTop=($('viewSc')&&!resetTop)?$('viewSc').scrollTop:0;
+  $('srsView').innerHTML=`<div class="rev-top">
+    <button class="g" style="padding:6px 10px;font-size:12px" onclick="srsCloseView()">✕ 閉じる</button>
+    <div style="flex:1;text-align:center;font-size:12.5px;font-weight:700;color:var(--sub);font-variant-numeric:tabular-nums">閲覧 ${SRS.viewIdx+1} / ${tot}</div>
+    <button class="g" style="padding:6px 10px;font-size:12px" onclick="srsOpenEdit('${c.id}')">✎ 編集</button>
+  </div>
+  <div id="viewSc" class="rev-body">
+    ${c.occlusion?`<div class="card" style="${SRS.viewShowAns?'border-color:var(--ac)':''}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:10px;padding-bottom:8px;border-bottom:0.5px solid var(--bd)">
+        <div style="display:flex;gap:5px;align-items:center"><span class="srs-pill ${SRS.viewShowAns?'ok':'wn'}">${SRS.viewShowAns?'解答表示中':'穴埋め問題'}</span><span class="srs-pill">${esc(c.tag||SRS_UNTAG)}</span></div>
+        <span class="sub" style="font-size:11px">${stL} ｜ #${c.occlusion.target+1}/${c.occlusion.rects.length}</span>
+      </div>
+      ${c.frontText?`<div class="srs-rich" style="font-size:13.5px;font-weight:600;margin-bottom:8px">${srsRichHtml(c.frontText)}</div>`:''}
+      ${occStageHTML(c.occlusion,SRS.viewShowAns,SRS.viewPeekAll,false)}
+      <div style="display:flex;gap:6px;margin-top:8px;justify-content:flex-end">
+        ${SRS.viewShowAns&&c.occlusion.rects.length>1?`<button class="g" style="padding:5px 10px;font-size:11.5px" onclick="SRS.viewPeekAll=!SRS.viewPeekAll;srsRenderView(false,false)">${SRS.viewPeekAll?'他のマスクを隠す':'他のマスクも見る'}</button>`:''}
+        ${SRS.media[c.occlusion.imgId]?`<button class="g" style="padding:5px 10px;font-size:11.5px" onclick="srsOpenLb(SRS.media['${c.occlusion.imgId}'])">⛶ 全画面表示</button>`:''}
+      </div>
+      ${SRS.viewShowAns&&c.backText?`<div id="viewAnsCard" class="rev-txt srs-rich" style="margin-top:10px;padding-top:10px;border-top:0.5px solid var(--bd);font-size:14.5px">${srsRichHtml(c.backText)}</div>`:''}
+      ${SRS.viewShowAns?srsMiniCurveHTML(c):''}
+    </div>`:`<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:10px;padding-bottom:8px;border-bottom:0.5px solid var(--bd)">
+        <div style="display:flex;gap:6px;align-items:center"><span class="srs-pill bl">問題</span><span class="srs-pill">${esc(c.tag||SRS_UNTAG)}</span></div>
+        <span class="sub" style="font-size:11px">${stL} ｜ 間隔${c.interval||0}日</span>
+      </div>
+      ${c.frontText?`<div class="rev-txt srs-rich">${srsRichHtml(c.frontText)}</div>`:''}
+      <div class="rev-imgs">${(c.frontImages||[]).map(u=>`<div class="rev-imgw"><img src="${u}" alt="" onclick="srsOpenLb(this.src)"></div>`).join('')}</div>
+    </div>
+    ${SRS.viewShowAns?`<div id="viewAnsCard" class="card" style="border-color:var(--ac)">
+      <div style="margin-bottom:10px;padding-bottom:8px;border-bottom:0.5px solid var(--bd)"><span class="srs-pill ok">解答・解説</span></div>
+      ${c.backText?`<div class="rev-txt srs-rich">${srsRichHtml(c.backText)}</div>`:''}
+      <div class="rev-imgs">${(c.backImages||[]).map(u=>`<div class="rev-imgw"><img src="${u}" alt="" onclick="srsOpenLb(this.src)"></div>`).join('')}</div>
+      ${srsMiniCurveHTML(c)}
+    </div>`:''}`}
+  </div>
+  <div class="rev-foot"><div class="rev-foot-in"><div class="view-nav">
+    <button class="g" onclick="srsStepView(-1)" ${tot<=1?'disabled':''}>← 前へ</button>
+    <button class="${SRS.viewShowAns?'g':''}" onclick="srsToggleViewAns()">${SRS.viewShowAns?'解答を隠す':'解答を表示'}</button>
+    <button class="g" onclick="srsStepView(1)" ${tot<=1?'disabled':''}>次へ →</button>
+  </div></div></div>`;
+  const sc=$('viewSc');
+  if(!sc)return;
+  if(resetTop){
+    sc.scrollTop=0;
+  }else if(scrollToAns){
+    requestAnimationFrame(()=>{
+      const ans=$('viewAnsCard');
+      if(ans&&sc)sc.scrollTop=Math.max(0,ans.offsetTop-sc.offsetTop-8);
+    });
+  }else{
+    sc.scrollTop=prevTop;
+  }
 }
 
 /* カード編集モーダル */
@@ -1413,7 +1514,7 @@ async function srsSaveEdit(){
   }
   c.tag=$('se_tg').value||SRS_UNTAG;c.nextReviewDate=$('se_dt').value||srsToday();
   c.frontText=ft;c.backText=bt;
-  await srsDbPut(c);srsCloseEdit();toast('変更を保存しました');render();
+  await srsDbPut(c);srsCloseEdit();toast('変更を保存しました');if($('srsView')&&$('srsView').classList.contains('on'))srsRenderView(false,false);render();
 }
 let srsDelSnap=null;
 function srsReqDelCard(){
@@ -1431,7 +1532,7 @@ async function srsExecDelCard(id){
   srsDelSnap={card:JSON.parse(JSON.stringify(tgt)),media:mediaSnap};
   await srsDbDel(id);SRS.cards=SRS.cards.filter(x=>x.id!==id);
   if(imgId&&!SRS.cards.some(x=>x.occlusion&&x.occlusion.imgId===imgId))await srsDbDelMedia(imgId);
-  srsCloseEdit();render();
+  srsCloseEdit();if($('srsView')&&$('srsView').classList.contains('on'))srsRenderView(true,false);render();
   clearTimeout(ut);const t=$('toast');t.innerHTML=`カードを削除しました <button onclick="srsUndoDelCard()">元に戻す</button>`;t.style.display='flex';ut=setTimeout(()=>{t.style.display='none';srsDelSnap=null},6000);
 }
 async function srsUndoDelCard(){
@@ -1505,6 +1606,7 @@ function srsRenderRev(){
     </div>`;
     return;
   }
+  SRS._revPrevTop=$('revSc')?$('revSc').scrollTop:0;
   const c=SRS.queue[SRS.idx],t=srsToday(),pct=Math.round(SRS.idx/tot*100);
   const df=srsDiffDays(c.nextReviewDate,t),stL=df<0?`期限超過(${Math.abs(df)}日)`:df===0?'本日予定':`次回 ${c.nextReviewDate}`;
   const nxt=[1,2,3,4].map(g=>{const s=srsCalcSched(c,g,t);return g===1?'当日再確認':s.interval===1?'次回: 明日':`次回: ${s.interval}日後`});
@@ -1523,10 +1625,10 @@ function srsRenderRev(){
       ${c.frontText?`<div class="srs-rich" style="font-size:13.5px;font-weight:600;margin-bottom:8px">${srsRichHtml(c.frontText)}</div>`:''}
       ${occStageHTML(c.occlusion,SRS.ansShown,SRS.peekAll,true)}
       <div style="display:flex;gap:6px;margin-top:8px;justify-content:flex-end">
-        ${SRS.ansShown&&c.occlusion.rects.length>1?`<button class="g" style="padding:5px 10px;font-size:11.5px" onclick="SRS.peekAll=!SRS.peekAll;srsRenderRev()">${SRS.peekAll?'他のマスクを隠す':'他のマスクも見る'}</button>`:''}
+        ${SRS.ansShown&&c.occlusion.rects.length>1?`<button class="g" style="padding:5px 10px;font-size:11.5px" onclick="SRS.peekAll=!SRS.peekAll;SRS.revScrollMode='keep';srsRenderRev()">${SRS.peekAll?'他のマスクを隠す':'他のマスクも見る'}</button>`:''}
         ${SRS.media[c.occlusion.imgId]?`<button class="g" style="padding:5px 10px;font-size:11.5px" onclick="srsOpenLb(SRS.media['${c.occlusion.imgId}'])">⛶ 全画面表示</button>`:''}
       </div>
-      ${SRS.ansShown&&c.backText?`<div class="rev-txt srs-rich" style="margin-top:10px;padding-top:10px;border-top:0.5px solid var(--bd);font-size:14.5px">${srsRichHtml(c.backText)}</div>`:''}
+      ${SRS.ansShown&&c.backText?`<div id="revAnsCard" class="rev-txt srs-rich" style="margin-top:10px;padding-top:10px;border-top:0.5px solid var(--bd);font-size:14.5px">${srsRichHtml(c.backText)}</div>`:''}
       ${SRS.ansShown?srsMiniCurveHTML(c):''}
     </div>`:`<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:10px;padding-bottom:8px;border-bottom:0.5px solid var(--bd)">
@@ -1536,7 +1638,7 @@ function srsRenderRev(){
       ${c.frontText?`<div class="rev-txt srs-rich">${srsRichHtml(c.frontText)}</div>`:''}
       <div class="rev-imgs">${(c.frontImages||[]).map(u=>`<div class="rev-imgw"><img src="${u}" alt="" onclick="srsOpenLb(this.src)"></div>`).join('')}</div>
     </div>
-    ${SRS.ansShown?`<div class="card" style="border-color:var(--ac)">
+    ${SRS.ansShown?`<div id="revAnsCard" class="card" style="border-color:var(--ac)">
       <div style="margin-bottom:10px;padding-bottom:8px;border-bottom:0.5px solid var(--bd)"><span class="srs-pill ok">解答・解説</span></div>
       ${c.backText?`<div class="rev-txt srs-rich">${srsRichHtml(c.backText)}</div>`:''}
       <div class="rev-imgs">${(c.backImages||[]).map(u=>`<div class="rev-imgw"><img src="${u}" alt="" onclick="srsOpenLb(this.src)"></div>`).join('')}</div>
@@ -1549,9 +1651,27 @@ function srsRenderRev(){
       <button class="rev-rb r2" onclick="srsRate(2)"><b>△ 難しい</b><span>${nxt[1]}</span></button>
       <button class="rev-rb r3" onclick="srsRate(3)"><b>◯ 普通</b><span>${nxt[2]}</span></button>
       <button class="rev-rb r4" onclick="srsRate(4)"><b>◎ 簡単</b><span>${nxt[3]}</span></button>
-    </div>`:`<button style="width:100%;padding:15px;font-size:16px" onclick="SRS.ansShown=true;srsRenderRev()">解答を表示する</button>`}
+    </div>`:`<button style="width:100%;padding:15px;font-size:16px" onclick="srsRevealAns()">解答を表示する</button>`}
   </div></div>`;
-  if($('revSc'))$('revSc').scrollTop=(SRS.ansShown&&!c.occlusion)?$('revSc').scrollHeight:0;
+  const sc=$('revSc'),sm=SRS.revScrollMode||'top';
+  SRS.revScrollMode='top';
+  if(sc){
+    if(sm==='keep'){
+      sc.scrollTop=SRS._revPrevTop||0;
+    }else if(sm==='ans'&&SRS.ansShown){
+      requestAnimationFrame(()=>{
+        const ans=$('revAnsCard');
+        if(ans&&sc)sc.scrollTop=Math.max(0,ans.offsetTop-sc.offsetTop-8);
+      });
+    }else{
+      sc.scrollTop=0;
+    }
+  }
+}
+function srsRevealAns(){
+  SRS.ansShown=true;
+  SRS.revScrollMode='ans';
+  srsRenderRev();
 }
 let srsRatingBusy=false;
 async function srsRate(g){
