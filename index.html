@@ -931,8 +931,8 @@ function srsMainCurveSVG(todayStr){
   sv+=`<line x1="${x0}" y1="${y80}" x2="${x1}" y2="${y80}" stroke="var(--warn)" stroke-width="1.2" stroke-dasharray="4 3"/>`;
   sv+=`<line x1="${x0}" y1="${y50}" x2="${x1}" y2="${y50}" stroke="var(--bd)" stroke-width="1"/>`;
   sv+=`<line x1="${x0}" y1="${yBot}" x2="${x1}" y2="${yBot}" stroke="var(--bd)" stroke-width="1"/>`;
-  sv+=`<text x="2" y="${yTop+4}" font-size="9" font-weight="700" fill="var(--sub)">100%</text>`;
-  sv+=`<text x="4" y="${+y80+3}" font-size="9" font-weight="800" fill="var(--warn)">${drPct}%</text>`;
+  sv+=`<text x="2" y="${yTop+2}" font-size="8.5" font-weight="700" fill="var(--sub)">100%</text>`;
+  sv+=`<text x="4" y="${Math.max(yTop+12,+y80+3).toFixed(1)}" font-size="8.5" font-weight="800" fill="var(--warn)">${drPct}%</text>`;
   sv+=`<text x="6" y="${+y50+3}" font-size="9" font-weight="700" fill="var(--sub)">50%</text>`;
   sv+=`<text x="12" y="${yBot+3}" font-size="9" font-weight="700" fill="var(--sub)">0%</text>`;
   [0,3,10,21,30].forEach(dv=>{
@@ -1049,7 +1049,7 @@ function srsMiniCurveHTML(card){
       <line x1="${x0}" y1="${yTop}" x2="${x1}" y2="${yTop}" stroke="var(--bd)" stroke-width="1"/>
       <line x1="${x0}" y1="${y80}" x2="${x1}" y2="${y80}" stroke="var(--warn)" stroke-width="1" stroke-dasharray="3 3"/>
       <line x1="${x0}" y1="${yBot}" x2="${x1}" y2="${yBot}" stroke="var(--bd)" stroke-width="1"/>
-      <text x="2" y="${yTop+4}" font-size="8.5" fill="var(--sub)">100%</text><text x="4" y="${+y80+3}" font-size="8.5" font-weight="700" fill="var(--warn)">${drPct}%</text><text x="10" y="${yBot+3}" font-size="8.5" fill="var(--sub)">0%</text>
+      <text x="2" y="${yTop+1}" font-size="8" fill="var(--sub)">100%</text><text x="4" y="${Math.max(yTop+11,+y80+3).toFixed(1)}" font-size="8" font-weight="700" fill="var(--warn)">${drPct}%</text><text x="10" y="${yBot+3}" font-size="8.5" fill="var(--sub)">0%</text>
       <text x="${x0}" y="${yBot+12}" font-size="8.5" fill="var(--sub)">0日</text><text x="${x1}" y="${yBot+12}" font-size="8.5" fill="var(--sub)" text-anchor="end">${hor}日</text>
       ${past.length>1?`<path d="${past.join(' ')}" fill="none" stroke="var(--bl)" stroke-width="2" stroke-linecap="round"/>`:''}
       <path d="${future.join(' ')}" fill="none" stroke="${dc}" stroke-width="2" stroke-linecap="round"/>
@@ -2499,11 +2499,9 @@ function vMat(){
 <div class="card"><h2><span>FSRS-6 目標保持率</span><span style="color:var(--ac)">${Math.round(srsDesiredR()*100)}%</span></h2>
 <input type="range" min="80" max="95" step="1" value="${Math.round(srsDesiredR()*100)}" oninput="srsSetDesiredR(this.value)" style="width:100%;accent-color:var(--ac);margin:4px 0 8px">
 <div class="row" style="gap:6px">${[85,90,92].map(p=>`<button type="button" class="${Math.round(srsDesiredR()*100)===p?'':'g'}" style="padding:6px 10px;font-size:12px" onclick="srsSetDesiredR(${p})">${p}%${p===90?'（標準）':''}</button>`).join('')}</div></div>
-${vImp()}<div class="card"><h2><span>統合バックアップ（JSON）</span><span class="sub">記録${S.logs.length}件 / カード${SRS.cards.length}枚 (画像${imgCnt})</span></h2>
+<div class="card"><h2><span>統合バックアップ（JSON）</span><span class="sub">記録${S.logs.length}件 / カード${SRS.cards.length}枚 (画像${imgCnt})</span></h2>
 <div class="row"><button onclick="expFile()">すべて書き出し（JSON）</button><button class="g" onclick="$('jf').click()">ファイルから復元</button></div>
-<input id="jf" type="file" accept=".json,application/json" style="display:none" onchange="impFile2(this)">
-<div class="row" style="margin-top:8px"><button class="g" onclick="exp()">テキストをコピー</button><button class="g" onclick="imp()">貼り付けて復元</button></div>
-<textarea id="bk" placeholder="統合・勉強ログ単体・分散学習単体のいずれのJSONにも対応" style="margin-top:8px;min-height:80px"></textarea></div>`;
+<input id="jf" type="file" accept=".json,application/json" style="display:none" onchange="impFile2(this)"></div>`;
 }
 function setSub(id,k,v){const s=sub(id);if(!s)return;s[k]=v;save();if(k!=='goal'&&k!=='name')render()}
 function vSubs(){
@@ -2609,7 +2607,7 @@ async function expFile(){
   }catch(e){if(e&&e.name==='AbortError')return}
   try{const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)}catch(e){}
 }
-async function impFile2(inp){const f=inp.files[0];if(!f)return;$('bk').value=await f.text();await imp();inp.value=''}
+async function impFile2(inp){const f=inp.files[0];if(!f)return;const txt=await f.text();await imp(txt);inp.value=''}
 async function applySrsImport(cards,tags,overwrite,media){
   if(overwrite){await srsDbClear();await srsDbClearMedia();SRS.cards=[];SRS.tags=[]}
   if(media&&typeof media==='object'){for(const [mid,u] of Object.entries(media))await srsDbPutMedia(mid,u)}
@@ -2624,9 +2622,10 @@ async function applySrsImport(cards,tags,overwrite,media){
   }
   await srsDbSetSet('tags',SRS.tags);
 }
-async function imp(){
+async function imp(rawText){
   try{
-    const o=JSON.parse($('bk').value);
+    const src=typeof rawText==='string'?rawText:($('bk')?$('bk').value:'');
+    const o=JSON.parse(src);
     if(o.app==='studylog_unified'&&o.studyLog){
       const sl=o.studyLog;
       unwake();
