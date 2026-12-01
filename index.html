@@ -997,7 +997,7 @@ function srsMiniCurveHTML(card){
   if(!hist.length&&card.lastReviewedAt)hist.push({date:srsToday(new Date(card.lastReviewedAt)),grade:card.lastScore||(card.interval>0?3:1),interval:card.interval||1});
   if(!hist.length&&createdDate)hist.push({date:createdDate,grade:3,interval:1});
   else if(hist.length&&createdDate&&createdDate<hist[0].date&&!hist[0].isInitial)hist.unshift({date:createdDate,grade:3,interval:1,isInitial:true});
-  const rawPowR=(dt,s)=>Math.pow(1+.5625*(Math.max(0,dt)/Math.max(.01,s)),-.5);
+  const rawPowR=(dt,s)=>Math.pow(1+FSRS6_FACTOR*(Math.max(0,dt)/Math.max(.01,s)),-FSRS6_DECAY);
   const dGroups=[];
   hist.forEach(h=>{
     if(!h||!h.date)return;
@@ -1019,8 +1019,8 @@ function srsMiniCurveHTML(card){
     const tgt=nx.arrPk!==null?nx.arrPk:nx.pk;
     const predEnd=sg.pk*srsPowerR(sp,sg.s);
     if(tgt<predEnd-.001&&tgt>.01&&sg.pk>tgt){
-      const ratio=sg.pk/tgt,denom=ratio*ratio-1;
-      if(denom>0){sg.s=Math.max(.01,(.5625*sp)/denom);sg.adj=true}
+      const ratio=sg.pk/tgt,denom=Math.pow(ratio,1/FSRS6_DECAY)-1;
+      if(denom>0){sg.s=Math.max(.01,(FSRS6_FACTOR*sp)/denom);sg.adj=true}
     }
   }
   const cursor=segs.length?segs[segs.length-1].b:0;
