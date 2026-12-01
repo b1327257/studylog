@@ -187,11 +187,10 @@ textarea{min-height:100px;font-size:13.5px;line-height:1.55}
 .rev-imgw img{max-width:100%;max-height:380px;display:block;margin:0 auto;cursor:zoom-in}
 .rev-foot{flex:none;background:var(--card);border-top:0.5px solid var(--bd);padding:12px 14px calc(env(safe-area-inset-bottom,0px) + 12px)}
 .rev-foot-in{max-width:620px;margin:0 auto}
-.rev-rates{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
-@media(max-width:460px){.rev-rates{grid-template-columns:repeat(2,1fr)}}
-.rev-rb{padding:10px 6px;border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid transparent}
-.rev-rb b{font-size:13.5px}
-.rev-rb span{font-size:10.5px;opacity:.88}
+.rev-rates{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.rev-rb{padding:11px 4px;min-height:54px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px solid transparent}
+.rev-rb b{font-size:12.5px;white-space:nowrap}
+.rev-rb span{font-size:10px;opacity:.88;white-space:nowrap}
 .rev-rb.r1{background:var(--err-soft);color:var(--err);border-color:rgba(220,38,38,.3)}
 .rev-rb.r2{background:var(--warn-soft);color:var(--warn);border-color:rgba(217,119,6,.3)}
 .rev-rb.r3{background:var(--bl-soft);color:var(--bl);border-color:rgba(2,132,199,.3)}
@@ -689,8 +688,8 @@ function srsCalcSched(card,grade,todayStr,applyFuzz){
     if(grade===2)newEF=Math.max(1.3,prevEF-0.10);
     else if(grade===4)newEF=Math.min(3.0,prevEF+0.05);
     if(savedPre>=10){
-      const ratio=grade===2?0.20:grade===3?0.25:0.30;
-      newIv=Math.max(2,Math.round(savedPre*ratio));
+      const ratio=grade===2?0.15:grade===3?0.20:0.25;
+      newIv=Math.min(7,Math.max(2,Math.round(savedPre*ratio)));
     }else newIv=1;
     newRep=1;nextPre=0;
   }else if(grade===2){
@@ -1502,53 +1501,50 @@ function srsRenderRev(){
   </div></div>`;
   if($('revSc'))$('revSc').scrollTop=(SRS.ansShown&&!c.occlusion)?$('revSc').scrollHeight:0;
 }
+let srsRatingBusy=false;
 async function srsRate(g){
+  if(srsRatingBusy)return;
   const c=SRS.queue[SRS.idx];if(!c)return;
-  const t=srsToday(),tmr=srsAddDays(t,1);
-  const buried=[];
-  if(c.occlusion&&c.occlusion.imgId){
-    const imgId=c.occlusion.imgId;
-    for(const other of SRS.cards){
-      if(other.id!==c.id&&other.occlusion&&other.occlusion.imgId===imgId&&other.nextReviewDate<=t){
-        buried.push({id:other.id,prevDate:other.nextReviewDate});
-        other.nextReviewDate=tmr;
-        await srsDbPut(other);
+  srsRatingBusy=true;
+  try{
+    const t=srsToday();
+    const buried=[];
+    SRS.hist.push({idx:SRS.idx,snap:JSON.parse(JSON.stringify(c)),req:g===1,buried,batchDone:SRS.batchDone});
+    if(g===1)SRS.queue.push(c);
+    const prevLastAt=c.lastReviewedAt,prevScore=c.lastScore,prevIv=c.interval,prevRep=c.repetition,prevEf=c.efactor;
+    const u=srsCalcSched(c,g,t,true);
+    if(!Array.isArray(c.reviewHistory))c.reviewHistory=[];
+    if(!c.reviewHistory.length){
+      const cDate=c.createdAt?srsToday(new Date(c.createdAt)):null;
+      const pDate=prevLastAt?srsToday(new Date(prevLastAt)):null;
+      if(cDate&&(!pDate||cDate<pDate)&&cDate<t){
+        c.reviewHistory.push({date:cDate,timestamp:c.createdAt,grade:3,interval:1,repetition:0,efactor:2.5,isInitial:true});
+      }
+      if(pDate&&pDate<t){
+        c.reviewHistory.push({date:pDate,timestamp:prevLastAt,grade:prevScore||(prevIv>0?3:1),interval:prevIv||1,repetition:prevRep||0,efactor:prevEf||2.5});
       }
     }
-    if(buried.length){
-      const bIds=new Set(buried.map(x=>x.id));
-      const head=SRS.queue.slice(0,SRS.idx+1);
-      const tail=SRS.queue.slice(SRS.idx+1).filter(x=>!bIds.has(x.id));
-      SRS.queue=head.concat(tail);
+    if(!c.firstLearnedDate)c.firstLearnedDate=(c.reviewHistory.length?c.reviewHistory[0].date:t);
+    Object.assign(c,u);
+    c.reviewHistory.push({date:t,timestamp:u.lastReviewedAt,grade:g,interval:u.interval,repetition:u.repetition,efactor:u.efactor});
+    if(c.reviewHistory.length>20)c.reviewHistory=c.reviewHistory.slice(-20);
+    await srsDbPut(c);
+    const gLbl=['','✕ もう一度','△ 難しい','◯ 普通','◎ 簡単'][g]||'';
+    if(g>=2){
+      SRS.sessionCount++;
+      toast(`${gLbl}（${u.interval===1?'次回: 明日':`次回: ${u.interval}日後`}）`);
+    }else{
+      toast('✕ 本日の復習の末尾へ回しました');
     }
-  }
-  SRS.hist.push({idx:SRS.idx,snap:JSON.parse(JSON.stringify(c)),req:g===1,buried,batchDone:SRS.batchDone});
-  if(g===1)SRS.queue.push(c);
-  const prevLastAt=c.lastReviewedAt,prevScore=c.lastScore,prevIv=c.interval,prevRep=c.repetition,prevEf=c.efactor;
-  const u=srsCalcSched(c,g,t,true);
-  if(!Array.isArray(c.reviewHistory))c.reviewHistory=[];
-  if(!c.reviewHistory.length){
-    const cDate=c.createdAt?srsToday(new Date(c.createdAt)):null;
-    const pDate=prevLastAt?srsToday(new Date(prevLastAt)):null;
-    if(cDate&&(!pDate||cDate<pDate)&&cDate<t){
-      c.reviewHistory.push({date:cDate,timestamp:c.createdAt,grade:3,interval:1,repetition:0,efactor:2.5,isInitial:true});
+    SRS.idx++;SRS.ansShown=false;SRS.peekAll=false;
+    if(g>=2&&SRS.batchLimit>0&&SRS.idx<SRS.queue.length){
+      SRS.batchDone++;
+      if(SRS.batchDone>=SRS.batchLimit)SRS.batchPause=true;
     }
-    if(pDate&&pDate<t){
-      c.reviewHistory.push({date:pDate,timestamp:prevLastAt,grade:prevScore||(prevIv>0?3:1),interval:prevIv||1,repetition:prevRep||0,efactor:prevEf||2.5});
-    }
+    srsRenderRev();
+  }finally{
+    srsRatingBusy=false;
   }
-  if(!c.firstLearnedDate)c.firstLearnedDate=(c.reviewHistory.length?c.reviewHistory[0].date:t);
-  Object.assign(c,u);
-  c.reviewHistory.push({date:t,timestamp:u.lastReviewedAt,grade:g,interval:u.interval,repetition:u.repetition,efactor:u.efactor});
-  if(c.reviewHistory.length>20)c.reviewHistory=c.reviewHistory.slice(-20);
-  await srsDbPut(c);
-  SRS.sessionCount++;
-  SRS.idx++;SRS.ansShown=false;SRS.peekAll=false;
-  if(SRS.batchLimit>0&&SRS.idx<SRS.queue.length){
-    SRS.batchDone++;
-    if(SRS.batchDone>=SRS.batchLimit)SRS.batchPause=true;
-  }
-  srsRenderRev();
 }
 async function srsUndoRev(){
   if(!SRS.hist.length)return;
