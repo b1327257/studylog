@@ -465,7 +465,7 @@ let im={text:'',rows:null,map:{},unit:'60',out:null,done:''};
 let lbZoom=false;
 
 function srsNewDraft(){return{id:'d_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,6),frontText:'',backText:'',frontImages:[],backImages:[]}}
-let SRS={cards:[],tags:[],media:{},dueOrder:'shuffle',curveMode:'sawtooth',initTiming:'today',selTag:'',regMode:'normal',occ:{img:'',rects:[],sel:-1,title:'',memo:''},drafts:[srsNewDraft()],activeDraft:0,q:'',fTag:'all',fStat:'all',sort:'nextReviewAsc',editId:null,editFImgs:[],editBImgs:[],queue:[],idx:0,hist:[],ansShown:false,peekAll:false,batchLimit:0,batchDone:0,batchPause:false,sessionStart:null,sessionCount:0,viewList:[],viewIdx:0,viewShowAns:true,viewPeekAll:false,revScrollMode:'top'};
+let SRS={cards:[],tags:[],media:{},mediaBlobs:{},mediaMeta:{},webpBusy:false,webpProg:'',dueOrder:'shuffle',curveMode:'sawtooth',initTiming:'today',selTag:'',regMode:'normal',occ:{img:'',rects:[],sel:-1,title:'',memo:''},drafts:[srsNewDraft()],activeDraft:0,q:'',fTag:'all',fStat:'all',sort:'nextReviewAsc',editId:null,editFImgs:[],editBImgs:[],queue:[],idx:0,hist:[],ansShown:false,peekAll:false,batchLimit:0,batchDone:0,batchPause:false,sessionStart:null,sessionCount:0,viewList:[],viewIdx:0,viewShowAns:true,viewPeekAll:false,revScrollMode:'top'};
 
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const p2=n=>String(n).padStart(2,'0'),clk=s=>{s=Math.floor(s);return p2(s/3600|0)+':'+p2((s%3600)/60|0)+':'+p2(s%60)};
@@ -541,36 +541,138 @@ function openSrsDB(){
     }catch(e){resolve(null)}
   });
 }
-function srsDbGetAllMedia(){
-  return new Promise(res=>{
-    if(!srsDbRef||!srsDbRef.objectStoreNames.contains('media')){res({});return}
-    try{
-      const rq=srsDbRef.transaction('media','readonly').objectStore('media').getAll();
-      rq.onsuccess=()=>{const m={};(rq.result||[]).forEach(x=>{if(x&&x.id)m[x.id]=x.dataUrl});res(m)};
-      rq.onerror=()=>res({});
-    }catch(e){res({})}
+function srsGenMediaId(){return 'img_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7)}
+function srsIsMediaId(v){return typeof v==='string'&&v.length>0&&!v.startsWith('data:')&&!v.startsWith('blob:')&&!v.startsWith('http')}
+function srsResolveImg(v){if(!v)return '';return srsIsMediaId(v)?(SRS.media[v]||''):v}
+function srsRevokeUrl(u){if(typeof u==='string'&&u.startsWith('blob:')){try{URL.revokeObjectURL(u)}catch(_){}}}
+function srsDataUrlToBlob(dataUrl){
+  try{
+    const idx=dataUrl.indexOf(',');
+    if(idx<0)return null;
+    const head=dataUrl.slice(0,idx);
+    const m=head.match(/data:([^;]+)/i);
+    const mime=m?m[1]:'application/octet-stream';
+    const bin=atob(dataUrl.slice(idx+1));
+    const arr=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+    return new Blob([arr],{type:mime});
+  }catch(e){return null}
+}
+function srsBlobToDataUrl(blob){
+  return new Promise((res,rej)=>{
+    const r=new FileReader();
+    r.onload=()=>res(r.result||'');
+    r.onerror=()=>rej();
+    r.readAsDataURL(blob);
   });
 }
-function srsDbPutMedia(id,dataUrl){
-  SRS.media[id]=dataUrl;
+function srsCardMediaIds(c){
+  const out=[];
+  if(!c)return out;
+  if(c.occlusion&&srsIsMediaId(c.occlusion.imgId))out.push(c.occlusion.imgId);
+  (c.frontImages||[]).forEach(x=>{if(srsIsMediaId(x))out.push(x)});
+  (c.backImages||[]).forEach(x=>{if(srsIsMediaId(x))out.push(x)});
+  return out;
+}
+function srsIsMediaUsed(id){return SRS.cards.some(c=>srsCardMediaIds(c).includes(id))}
+function srsDbGetAllMedia(){
+  return new Promise(res=>{
+    if(!srsDbRef||!srsDbRef.objectStoreNames.contains('media')){res({media:{},blobs:{},meta:{},toUpgrade:[]});return}
+    try{
+      const rq=srsDbRef.transaction('media','readonly').objectStore('media').getAll();
+      rq.onsuccess=()=>{
+        const media={},blobs={},meta={},toUpgrade=[];
+        (rq.result||[]).forEach(x=>{
+          if(!x||!x.id)return;
+          if(x.blob instanceof Blob){
+            blobs[x.id]=x.blob;
+            media[x.id]=URL.createObjectURL(x.blob);
+            meta[x.id]={mime:x.blob.type||x.mime||'',size:x.blob.size};
+          }else if(typeof x.dataUrl==='string'){
+            const b=srsDataUrlToBlob(x.dataUrl);
+            if(b){
+              blobs[x.id]=b;
+              media[x.id]=URL.createObjectURL(b);
+              meta[x.id]={mime:b.type||'',size:b.size};
+              toUpgrade.push({id:x.id,blob:b});
+            }else{
+              media[x.id]=x.dataUrl;
+              const m=x.dataUrl.match(/^data:([^;]+)/i);
+              meta[x.id]={mime:m?m[1]:'',size:Math.round((x.dataUrl.length-(x.dataUrl.indexOf(',')+1))*3/4)};
+            }
+          }
+        });
+        res({media,blobs,meta,toUpgrade});
+      };
+      rq.onerror=()=>res({media:{},blobs:{},meta:{},toUpgrade:[]});
+    }catch(e){res({media:{},blobs:{},meta:{},toUpgrade:[]})}
+  });
+}
+function srsDbPutMedia(id,dataOrBlob){
+  let blob=null,fallbackUrl='';
+  if(dataOrBlob instanceof Blob){blob=dataOrBlob}
+  else if(typeof dataOrBlob==='string'){
+    blob=srsDataUrlToBlob(dataOrBlob);
+    if(!blob)fallbackUrl=dataOrBlob;
+  }
+  srsRevokeUrl(SRS.media[id]);
+  if(blob){
+    SRS.mediaBlobs[id]=blob;
+    SRS.media[id]=URL.createObjectURL(blob);
+    SRS.mediaMeta[id]={mime:blob.type||'',size:blob.size};
+  }else if(fallbackUrl){
+    delete SRS.mediaBlobs[id];
+    SRS.media[id]=fallbackUrl;
+    const m=fallbackUrl.match(/^data:([^;]+)/i);
+    SRS.mediaMeta[id]={mime:m?m[1]:'',size:Math.round((fallbackUrl.length-(fallbackUrl.indexOf(',')+1))*3/4)};
+  }else{
+    return Promise.resolve();
+  }
   if(!srsDbRef||!srsDbRef.objectStoreNames.contains('media'))return Promise.resolve();
   return new Promise(res=>{
-    try{const tx=srsDbRef.transaction('media','readwrite');tx.objectStore('media').put({id,dataUrl});tx.oncomplete=()=>res();tx.onerror=()=>res()}catch(e){res()}
+    try{
+      const tx=srsDbRef.transaction('media','readwrite');
+      const rec=blob?{id,blob,mime:blob.type||'',size:blob.size}:{id,dataUrl:fallbackUrl};
+      tx.objectStore('media').put(rec);
+      tx.oncomplete=()=>res();tx.onerror=()=>res();
+    }catch(e){res()}
   });
 }
 function srsDbDelMedia(id){
+  srsRevokeUrl(SRS.media[id]);
   delete SRS.media[id];
+  delete SRS.mediaBlobs[id];
+  delete SRS.mediaMeta[id];
   if(!srsDbRef||!srsDbRef.objectStoreNames.contains('media'))return Promise.resolve();
   return new Promise(res=>{
     try{const tx=srsDbRef.transaction('media','readwrite');tx.objectStore('media').delete(id);tx.oncomplete=()=>res();tx.onerror=()=>res()}catch(e){res()}
   });
 }
 function srsDbClearMedia(){
-  SRS.media={};
+  Object.values(SRS.media||{}).forEach(srsRevokeUrl);
+  SRS.media={};SRS.mediaBlobs={};SRS.mediaMeta={};
   if(!srsDbRef||!srsDbRef.objectStoreNames.contains('media'))return Promise.resolve();
   return new Promise(res=>{
     try{const tx=srsDbRef.transaction('media','readwrite');tx.objectStore('media').clear();tx.oncomplete=()=>res();tx.onerror=()=>res()}catch(e){res()}
   });
+}
+async function srsMigrateCardImages(c){
+  if(!c)return false;
+  let changed=false;
+  for(const k of ['frontImages','backImages']){
+    if(!Array.isArray(c[k]))continue;
+    for(let i=0;i<c[k].length;i++){
+      const v=c[k][i];
+      if(typeof v==='string'&&v.startsWith('data:')){
+        const id=srsGenMediaId();
+        await srsDbPutMedia(id,v);
+        c[k][i]=id;
+        changed=true;
+      }
+    }
+  }
+  if(changed)await srsDbPut(c);
+  return changed;
 }
 function srsDbGetAll(){
   return new Promise(res=>{
@@ -671,12 +773,19 @@ async function initStorage(){
     srsDbGetSet('desiredRetention',0.90)
   ]);
   SRS.cards=Array.isArray(cards)?cards:[];
-  SRS.media=media||{};
+  Object.values(SRS.media||{}).forEach(srsRevokeUrl);
+  SRS.media=(media&&media.media)||{};
+  SRS.mediaBlobs=(media&&media.blobs)||{};
+  SRS.mediaMeta=(media&&media.meta)||{};
+  if(media&&Array.isArray(media.toUpgrade)&&media.toUpgrade.length){
+    for(const u of media.toUpgrade)await srsDbPutMedia(u.id,u.blob);
+  }
   SRS.tags=Array.isArray(tags)?tags.filter(t=>t&&t!==SRS_UNTAG):[];
   SRS.dueOrder=ord||'shuffle';
   SRS.initTiming=tim||'today';
   SRS.desiredRetention=Math.max(0.80,Math.min(0.95,Number(dr)||0.90));
   SRS.cards.forEach(c=>srsEnsureFsrs(c));
+  for(const c of SRS.cards)await srsMigrateCardImages(c);
   ensureColors();
   save();
   if(S.timer&&S.timer.at)wake();
@@ -851,7 +960,21 @@ function srsEstR(card,todayStr){
   if(info.isLapsed&&card.lastReviewedAt)return Math.max(0.05,Math.min(0.75,0.48*fsrs6R(info.elapsed,Math.max(0.2,info.s))));
   return Math.max(0.05,Math.min(1,fsrs6R(info.elapsed,info.s)));
 }
-function srsKb(u){if(!u)return 0;const b=u.length-(u.indexOf(',')+1);return Math.max(1,Math.round(b*3/4/1024))}
+let _srsBestMime=null;
+function srsBestImgMime(){
+  if(_srsBestMime)return _srsBestMime;
+  try{
+    const c=document.createElement('canvas');c.width=1;c.height=1;
+    const u=c.toDataURL('image/webp',SRS_IMG_Q);
+    _srsBestMime=(typeof u==='string'&&u.startsWith('data:image/webp'))?'image/webp':'image/jpeg';
+  }catch(e){_srsBestMime='image/jpeg'}
+  return _srsBestMime;
+}
+function srsKb(u){
+  if(!u)return 0;
+  if(srsIsMediaId(u)){const m=SRS.mediaMeta[u];return m?Math.max(1,Math.round(m.size/1024)):0}
+  const b=u.length-(u.indexOf(',')+1);return Math.max(1,Math.round(b*3/4/1024));
+}
 function srsCompressImg(file){
   return new Promise((resolve,reject)=>{
     const r=new FileReader();
@@ -863,12 +986,95 @@ function srsCompressImg(file){
         const c=document.createElement('canvas');c.width=w;c.height=h;
         const ctx=c.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
         ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
-        resolve(c.toDataURL('image/jpeg',SRS_IMG_Q));
+        resolve(c.toDataURL(srsBestImgMime(),SRS_IMG_Q));
       };
       img.onerror=()=>reject();img.src=e.target.result;
     };
     r.onerror=()=>reject();r.readAsDataURL(file);
   });
+}
+function srsConvertBlobToWebp(blob){
+  return new Promise(resolve=>{
+    if(!blob||blob.type==='image/webp'){resolve(null);return}
+    const url=URL.createObjectURL(blob);
+    const img=new Image();
+    img.onload=()=>{
+      URL.revokeObjectURL(url);
+      try{
+        const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+        const ctx=c.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+        ctx.drawImage(img,0,0,c.width,c.height);
+        const done=nb=>{
+          if(nb&&nb.type==='image/webp'&&nb.size>0&&nb.size<blob.size)resolve(nb);
+          else resolve(null);
+        };
+        if(c.toBlob){
+          c.toBlob(nb=>{
+            if(nb&&nb.type==='image/webp')done(nb);
+            else{
+              const du=c.toDataURL('image/webp',SRS_IMG_Q);
+              done(du.startsWith('data:image/webp')?srsDataUrlToBlob(du):null);
+            }
+          },'image/webp',SRS_IMG_Q);
+        }else{
+          const du=c.toDataURL('image/webp',SRS_IMG_Q);
+          done(du.startsWith('data:image/webp')?srsDataUrlToBlob(du):null);
+        }
+      }catch(e){resolve(null)}
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);resolve(null)};
+    img.src=url;
+  });
+}
+function srsMediaStats(){
+  const ids=Object.keys(SRS.media||{});
+  let totalBytes=0,nonWebp=0,webp=0;
+  ids.forEach(id=>{
+    const m=SRS.mediaMeta[id];
+    if(m){
+      totalBytes+=m.size||0;
+      if((m.mime||'').toLowerCase()==='image/webp')webp++;
+      else nonWebp++;
+    }
+  });
+  return{count:ids.length,totalBytes,nonWebp,webp};
+}
+function srsFmtBytes(b){
+  if(b>=1024*1024)return (b/1024/1024).toFixed(1)+'MB';
+  if(b>=1024)return Math.round(b/1024)+'KB';
+  return b+'B';
+}
+async function srsConvertAllToWebp(){
+  if(SRS.webpBusy)return;
+  if(srsBestImgMime()!=='image/webp'){toast('このブラウザはWebP変換に対応していません');return}
+  const targets=Object.keys(SRS.mediaBlobs).filter(id=>{
+    const m=SRS.mediaMeta[id];
+    return m&&(m.mime||'').toLowerCase()!=='image/webp';
+  });
+  if(!targets.length){toast('すべての画像はすでにWebP最適化済みです');return}
+  SRS.webpBusy=true;
+  let beforeBytes=0,afterBytes=0,converted=0,skipped=0;
+  for(let i=0;i<targets.length;i++){
+    const id=targets[i],oldBlob=SRS.mediaBlobs[id];
+    if(!oldBlob)continue;
+    SRS.webpProg=`変換中 ${i+1} / ${targets.length}...`;
+    if(i===0||i%5===0)render();
+    beforeBytes+=oldBlob.size;
+    const newBlob=await srsConvertBlobToWebp(oldBlob);
+    if(newBlob){
+      await srsDbPutMedia(id,newBlob);
+      afterBytes+=newBlob.size;
+      converted++;
+    }else{
+      afterBytes+=oldBlob.size;
+      skipped++;
+    }
+  }
+  SRS.webpBusy=false;SRS.webpProg='';
+  render();
+  const pct=beforeBytes>0?Math.max(0,Math.round((1-afterBytes/beforeBytes)*100)):0;
+  if(converted>0)toast(`${converted}枚をWebPに変換しました（${srsFmtBytes(beforeBytes)} → ${srsFmtBytes(afterBytes)} / ${pct}%削減）`);
+  else toast('これ以上軽量化できる画像はありませんでした');
 }
 
 /* 復習時間の自動ログ記録 */
@@ -997,7 +1203,7 @@ function srsMiniCurveHTML(card){
   if(!hist.length&&card.lastReviewedAt)hist.push({date:srsToday(new Date(card.lastReviewedAt)),grade:card.lastScore||(card.interval>0?3:1),interval:card.interval||1});
   if(!hist.length&&createdDate)hist.push({date:createdDate,grade:3,interval:1});
   else if(hist.length&&createdDate&&createdDate<hist[0].date&&!hist[0].isInitial)hist.unshift({date:createdDate,grade:3,interval:1,isInitial:true});
-  const rawPowR=(dt,s)=>Math.pow(1+FSRS6_FACTOR*(Math.max(0,dt)/Math.max(.01,s)),-FSRS6_DECAY);
+  const rawPowR=(dt,s)=>Math.pow(1+FSRS6_FACTOR*(Math.max(0,dt)/Math.max(1e-5,s)),-FSRS6_DECAY);
   const dGroups=[];
   hist.forEach(h=>{
     if(!h||!h.date)return;
@@ -1020,7 +1226,7 @@ function srsMiniCurveHTML(card){
     const predEnd=sg.pk*srsPowerR(sp,sg.s);
     if(tgt<predEnd-.001&&tgt>.01&&sg.pk>tgt){
       const ratio=sg.pk/tgt,denom=Math.pow(ratio,1/FSRS6_DECAY)-1;
-      if(denom>0){sg.s=Math.max(.01,(FSRS6_FACTOR*sp)/denom);sg.adj=true}
+      if(denom>0){sg.s=Math.max(1e-5,(FSRS6_FACTOR*sp)/denom);sg.adj=true}
     }
   }
   const cursor=segs.length?segs[segs.length-1].b:0;
@@ -1344,7 +1550,10 @@ async function srsSaveDrafts(){
   if(!valid.length){toast('問題と解答を入力してください');return}
   const tg=SRS.selTag||SRS_UNTAG,t=srsToday(),initD=SRS.initTiming==='today'?t:srsAddDays(t,1);
   for(const v of valid){
-    const card={id:srsGenId(),tag:tg,frontText:v.ft,frontImages:v.fi,backText:v.bt,backImages:v.bi,createdAt:new Date().toISOString(),nextReviewDate:initD,interval:0,repetition:0,efactor:2.5,lastScore:null};
+    const fIds=[],bIds=[];
+    for(const u of v.fi){const id=srsGenMediaId();await srsDbPutMedia(id,u);fIds.push(id)}
+    for(const u of v.bi){const id=srsGenMediaId();await srsDbPutMedia(id,u);bIds.push(id)}
+    const card={id:srsGenId(),tag:tg,frontText:v.ft,frontImages:fIds,backText:v.bt,backImages:bIds,createdAt:new Date().toISOString(),nextReviewDate:initD,interval:0,repetition:0,efactor:2.5,lastScore:null};
     SRS.cards.push(card);await srsDbPut(card);
   }
   SRS.drafts=[srsNewDraft()];SRS.activeDraft=0;
@@ -1401,7 +1610,7 @@ function vSrsList(t){
       const df=srsDiffDays(c.nextReviewDate,t);
       const cls=df<0?'over':df===0?'wn':(c.interval||0)>21?'ok':'';
       const dLbl=df<0?`期限超過(${Math.abs(df)}日)`:df===0?'今日復習':(c.interval||0)>21?`定着 ${c.nextReviewDate}`:`次回 ${c.nextReviewDate}`;
-      const th=(c.occlusion&&SRS.media[c.occlusion.imgId])||(c.frontImages&&c.frontImages[0])||(c.backImages&&c.backImages[0]);
+      const th=srsResolveImg((c.occlusion&&c.occlusion.imgId)||(c.frontImages&&c.frontImages[0])||(c.backImages&&c.backImages[0]));
       const sn=c.frontText?srsStripRich(c.frontText):c.occlusion?`🖼 画像マスク #${c.occlusion.target+1}/${c.occlusion.rects.length}`:`📷 画像問題（${(c.frontImages||[]).length}枚）`;
       return `<div class="srs-li" onclick="srsOpenView('${c.id}')">
         ${th?`<img class="srs-li-img" src="${th}" alt="">`:`<div class="srs-li-no">テキスト</div>`}
@@ -1478,12 +1687,12 @@ function srsRenderView(resetTop,scrollToAns){
         <span class="sub" style="font-size:11px">${stL} ｜ 間隔${c.interval||0}日</span>
       </div>
       ${c.frontText?`<div class="rev-txt srs-rich">${srsRichHtml(c.frontText)}</div>`:''}
-      <div class="rev-imgs">${(c.frontImages||[]).map(u=>`<div class="rev-imgw"><img src="${u}" alt="" onclick="srsOpenLb(this.src)"></div>`).join('')}</div>
+      <div class="rev-imgs">${(c.frontImages||[]).map(u=>{const s=srsResolveImg(u);return s?`<div class="rev-imgw"><img src="${s}" alt="" onclick="srsOpenLb(this.src)"></div>`:''}).join('')}</div>
     </div>
     ${SRS.viewShowAns?`<div id="viewAnsCard" class="card" style="border-color:var(--ac)">
       <div style="margin-bottom:10px;padding-bottom:8px;border-bottom:0.5px solid var(--bd)"><span class="srs-pill ok">解答・解説</span></div>
       ${c.backText?`<div class="rev-txt srs-rich">${srsRichHtml(c.backText)}</div>`:''}
-      <div class="rev-imgs">${(c.backImages||[]).map(u=>`<div class="rev-imgw"><img src="${u}" alt="" onclick="srsOpenLb(this.src)"></div>`).join('')}</div>
+      <div class="rev-imgs">${(c.backImages||[]).map(u=>{const s=srsResolveImg(u);return s?`<div class="rev-imgw"><img src="${s}" alt="" onclick="srsOpenLb(this.src)"></div>`:''}).join('')}</div>
       ${srsMiniCurveHTML(c)}
     </div>`:''}`}
   </div>
@@ -1533,12 +1742,12 @@ function srsRenderEditModal(){
     <div style="margin-top:8px"><div class="sub" style="font-weight:700;margin-bottom:4px">解説メモ</div><textarea id="se_bt" style="min-height:56px">${esc(c.backText||'')}</textarea></div>`:`<div style="margin-top:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span class="sub" style="font-weight:700">表面（問題）</span><div style="display:flex;gap:5px"><button class="g" style="padding:3px 8px;font-size:11px" onclick="srsClipPaste('edit','f')">📋 貼付</button><label class="g" style="padding:3px 8px;font-size:11px;border-radius:10px;cursor:pointer">＋ 画像<input type="file" accept="image/*" multiple style="display:none" onchange="srsPushImgs(this.files,SRS.editFImgs,srsRenderEditModal);this.value=''"></label></div></div>
       <textarea id="se_ft" onpaste="srsPasteEvt(event,'edit','f')" style="min-height:76px">${esc(c.frontText||'')}</textarea>
-      <div class="srs-thumbs">${SRS.editFImgs.map((u,k)=>`<div class="srs-th"><img src="${u}" alt="" onclick="srsOpenLb(this.src)"><button type="button" class="srs-th-x" onclick="SRS.editFImgs.splice(${k},1);srsRenderEditModal()">×</button></div>`).join('')}</div>
+      <div class="srs-thumbs">${SRS.editFImgs.map((u,k)=>`<div class="srs-th"><img src="${srsResolveImg(u)}" alt="" onclick="srsOpenLb(this.src)"><button type="button" class="srs-th-x" onclick="SRS.editFImgs.splice(${k},1);srsRenderEditModal()">×</button></div>`).join('')}</div>
     </div>
     <div style="margin-top:10px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span class="sub" style="font-weight:700">裏面（解答・解説）</span><div style="display:flex;gap:5px"><button class="g" style="padding:3px 8px;font-size:11px" onclick="srsClipPaste('edit','b')">📋 貼付</button><label class="g" style="padding:3px 8px;font-size:11px;border-radius:10px;cursor:pointer">＋ 画像<input type="file" accept="image/*" multiple style="display:none" onchange="srsPushImgs(this.files,SRS.editBImgs,srsRenderEditModal);this.value=''"></label></div></div>
       <textarea id="se_bt" onpaste="srsPasteEvt(event,'edit','b')" style="min-height:76px">${esc(c.backText||'')}</textarea>
-      <div class="srs-thumbs">${SRS.editBImgs.map((u,k)=>`<div class="srs-th"><img src="${u}" alt="" onclick="srsOpenLb(this.src)"><button type="button" class="srs-th-x" onclick="SRS.editBImgs.splice(${k},1);srsRenderEditModal()">×</button></div>`).join('')}</div>
+      <div class="srs-thumbs">${SRS.editBImgs.map((u,k)=>`<div class="srs-th"><img src="${srsResolveImg(u)}" alt="" onclick="srsOpenLb(this.src)"><button type="button" class="srs-th-x" onclick="SRS.editBImgs.splice(${k},1);srsRenderEditModal()">×</button></div>`).join('')}</div>
     </div>`}
     <div class="row" style="margin-top:12px"><button class="g" style="color:var(--err)" onclick="srsReqDelCard()">削除</button><button onclick="srsSaveEdit()">変更を保存</button></div>
   </div>`;
@@ -1555,7 +1764,19 @@ async function srsSaveEdit(){
   if(!c.occlusion){
     if(!ft&&!SRS.editFImgs.length){toast('表面を入力してください');return}
     if(!bt&&!SRS.editBImgs.length){toast('裏面を入力してください');return}
-    c.frontImages=[...SRS.editFImgs];c.backImages=[...SRS.editBImgs];
+    const oldIds=srsCardMediaIds(c);
+    const fIds=[],bIds=[];
+    for(const u of SRS.editFImgs){
+      if(typeof u==='string'&&u.startsWith('data:')){const id=srsGenMediaId();await srsDbPutMedia(id,u);fIds.push(id)}
+      else fIds.push(u);
+    }
+    for(const u of SRS.editBImgs){
+      if(typeof u==='string'&&u.startsWith('data:')){const id=srsGenMediaId();await srsDbPutMedia(id,u);bIds.push(id)}
+      else bIds.push(u);
+    }
+    c.frontImages=fIds;c.backImages=bIds;
+    const newSet=new Set([...fIds,...bIds]);
+    for(const oid of oldIds){if(!newSet.has(oid)&&!srsIsMediaUsed(oid))await srsDbDelMedia(oid)}
   }
   c.tag=$('se_tg').value||SRS_UNTAG;c.nextReviewDate=$('se_dt').value||srsToday();
   c.frontText=ft;c.backText=bt;
@@ -1572,18 +1793,18 @@ function srsReqDelCard(){
 async function srsExecDelCard(id){
   closeCfm();
   const tgt=SRS.cards.find(x=>x.id===id);if(!tgt)return;
-  const imgId=tgt.occlusion&&tgt.occlusion.imgId;
-  const mediaSnap=(imgId&&SRS.media[imgId])?{id:imgId,data:SRS.media[imgId]}:null;
-  srsDelSnap={card:JSON.parse(JSON.stringify(tgt)),media:mediaSnap};
+  const ids=[...new Set(srsCardMediaIds(tgt))];
+  const mediaList=ids.map(mid=>({id:mid,data:SRS.mediaBlobs[mid]||SRS.media[mid]})).filter(x=>x.data);
+  srsDelSnap={card:JSON.parse(JSON.stringify(tgt)),mediaList};
   await srsDbDel(id);SRS.cards=SRS.cards.filter(x=>x.id!==id);
-  if(imgId&&!SRS.cards.some(x=>x.occlusion&&x.occlusion.imgId===imgId))await srsDbDelMedia(imgId);
+  for(const mid of ids){if(!srsIsMediaUsed(mid))await srsDbDelMedia(mid)}
   srsCloseEdit();if($('srsView')&&$('srsView').classList.contains('on'))srsRenderView(true,false);render();
   clearTimeout(ut);const t=$('toast');t.innerHTML=`カードを削除しました <button onclick="srsUndoDelCard()">元に戻す</button>`;t.style.display='flex';ut=setTimeout(()=>{t.style.display='none';srsDelSnap=null},6000);
 }
 async function srsUndoDelCard(){
   if(!srsDelSnap)return;
   const snap=srsDelSnap;srsDelSnap=null;
-  if(snap.media)await srsDbPutMedia(snap.media.id,snap.media.data);
+  for(const item of (snap.mediaList||[]))await srsDbPutMedia(item.id,item.data);
   if(!SRS.cards.some(x=>x.id===snap.card.id))SRS.cards.push(snap.card);
   await srsDbPut(snap.card);
   $('toast').style.display='none';toast('カードを元に戻しました');render();
@@ -1681,12 +1902,12 @@ function srsRenderRev(){
         <span class="sub" style="font-size:11px">${stL} ｜ 間隔${c.interval||0}日</span>
       </div>
       ${c.frontText?`<div class="rev-txt srs-rich">${srsRichHtml(c.frontText)}</div>`:''}
-      <div class="rev-imgs">${(c.frontImages||[]).map(u=>`<div class="rev-imgw"><img src="${u}" alt="" onclick="srsOpenLb(this.src)"></div>`).join('')}</div>
+      <div class="rev-imgs">${(c.frontImages||[]).map(u=>{const s=srsResolveImg(u);return s?`<div class="rev-imgw"><img src="${s}" alt="" onclick="srsOpenLb(this.src)"></div>`:''}).join('')}</div>
     </div>
     ${SRS.ansShown?`<div id="revAnsCard" class="card" style="border-color:var(--ac)">
       <div style="margin-bottom:10px;padding-bottom:8px;border-bottom:0.5px solid var(--bd)"><span class="srs-pill ok">解答・解説</span></div>
       ${c.backText?`<div class="rev-txt srs-rich">${srsRichHtml(c.backText)}</div>`:''}
-      <div class="rev-imgs">${(c.backImages||[]).map(u=>`<div class="rev-imgw"><img src="${u}" alt="" onclick="srsOpenLb(this.src)"></div>`).join('')}</div>
+      <div class="rev-imgs">${(c.backImages||[]).map(u=>{const s=srsResolveImg(u);return s?`<div class="rev-imgw"><img src="${s}" alt="" onclick="srsOpenLb(this.src)"></div>`:''}).join('')}</div>
       ${srsMiniCurveHTML(c)}
     </div>`:''}`}
   </div>
@@ -1822,7 +2043,7 @@ function onPhoto(inp){
     const c=document.createElement('canvas'),maxSide=600,scale=Math.min(1,maxSide/Math.max(img.width,img.height));
     c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    const dataUrl=c.toDataURL('image/jpeg',0.78);
+    const dataUrl=c.toDataURL(srsBestImgMime(),0.80);
     if(photoTarget==='new')md.cover=dataUrl;
     else if(photoTarget){const m=mat(photoTarget);if(m){m.cover=dataUrl;save()}}
     photoTarget=null;render();
@@ -2494,13 +2715,14 @@ function vAddMatForm(){
 }
 function vMat(){
   const openAdd=showAddMat||!S.mats.length,arcCnt=arcMats().length;
-  const imgCnt=SRS.cards.reduce((a,c)=>a+(c.frontImages?c.frontImages.length:0)+(c.backImages?c.backImages.length:0),0)+Object.keys(SRS.media||{}).length;
+  const ms=srsMediaStats();
   return `${vPe()}<div class="card"><h2><span>教材一覧</span><div style="display:flex;gap:6px">${arcCnt?`<button class="g" style="padding:5px 9px;font-size:11px" onclick="showArcMat=!showArcMat;render()">${showArcMat?'アーカイブを隠す':`📦 アーカイブ済み（${arcCnt}）`}</button>`:''}<button class="g" style="padding:5px 10px;font-size:12px" onclick="showAddMat=!showAddMat;render()">${openAdd?'閉じる':'＋ 教材を追加'}</button></div></h2>${openAdd?vAddMatForm():''}${vSubs()}</div>
 <div class="card"><h2><span>FSRS-6 目標保持率</span><span style="color:var(--ac)">${Math.round(srsDesiredR()*100)}%</span></h2>
 <input type="range" min="80" max="95" step="1" value="${Math.round(srsDesiredR()*100)}" oninput="srsSetDesiredR(this.value)" style="width:100%;accent-color:var(--ac);margin:4px 0 8px">
 <div class="row" style="gap:6px">${[85,90,92].map(p=>`<button type="button" class="${Math.round(srsDesiredR()*100)===p?'':'g'}" style="padding:6px 10px;font-size:12px" onclick="srsSetDesiredR(${p})">${p}%${p===90?'（標準）':''}</button>`).join('')}</div></div>
-<div class="card"><h2><span>統合バックアップ（JSON）</span><span class="sub">記録${S.logs.length}件 / カード${SRS.cards.length}枚 (画像${imgCnt})</span></h2>
-<div class="row"><button onclick="expFile()">すべて書き出し（JSON）</button><button class="g" onclick="$('jf').click()">ファイルから復元</button></div>
+<div class="card"><h2><span>統合バックアップ（JSON）</span><span class="sub">記録${S.logs.length}件 / カード${SRS.cards.length}枚 (画像${ms.count}枚・${srsFmtBytes(ms.totalBytes)})</span></h2>
+<div class="row" style="margin-bottom:${ms.count?8:0}px"><button onclick="expFile()">すべて書き出し（JSON）</button><button class="g" onclick="$('jf').click()">ファイルから復元</button></div>
+${ms.nonWebp>0?`<button type="button" class="g" style="width:100%;font-size:12px;padding:9px" ${SRS.webpBusy?'disabled':''} onclick="srsConvertAllToWebp()">${SRS.webpBusy?esc(SRS.webpProg):`🖼 既存画像をWebPに一括変換（対象 ${ms.nonWebp}枚）`}</button>`:(ms.count>0?`<div class="sub" style="text-align:center;font-size:11px;color:#059669">✓ 画像${ms.count}枚はすべてWebP・ID分離保存済み</div>`:'')}
 <input id="jf" type="file" accept=".json,application/json" style="display:none" onchange="impFile2(this)"></div>`;
 }
 function setSub(id,k,v){const s=sub(id);if(!s)return;s[k]=v;save();if(k!=='goal'&&k!=='name')render()}
@@ -2589,16 +2811,24 @@ function addMat(){if(!md.title.trim()){md.msg='教材名を入力してくださ
 function delMat(id){if(pe==id)pe=null;S.mats=S.mats.filter(m=>m.id!=id);S.logs=S.logs.filter(l=>l.mid!=id);if(S.timer&&S.timer.mid==id){S.timer=null;unwake()}ensureValidSel();save();render()}
 
 /* 統合ハイブリッドJSONバックアップ（統合 / 旧勉強ログ単体 / 旧分散学習単体のすべてに対応） */
-function bkData(){
+async function bkDataAsync(){
+  const mediaOut={};
+  for(const id of Object.keys(SRS.media||{})){
+    if(SRS.mediaBlobs[id]){
+      try{mediaOut[id]=await srsBlobToDataUrl(SRS.mediaBlobs[id])}catch(_){}
+    }else if(typeof SRS.media[id]==='string'&&SRS.media[id].startsWith('data:')){
+      mediaOut[id]=SRS.media[id];
+    }
+  }
   return JSON.stringify({
     app:'studylog_unified',v:1,exportedAt:new Date().toISOString(),
     studyLog:{subs:S.subs,mats:S.mats,logs:S.logs,goal:S.goal,dgoal:S.dgoal,minDay:S.minDay,cel:S.cel,pet:S.pet,homeOrder:S.homeOrder,tmrFavOnly:S.tmrFavOnly},
-    srs:{tags:SRS.tags,cards:SRS.cards,media:SRS.media,desiredRetention:srsDesiredR()}
+    srs:{tags:SRS.tags,cards:SRS.cards,media:mediaOut,desiredRetention:srsDesiredR()}
   });
 }
-function exp(){const d=bkData(),t=$('bk');if(t){t.value=d;t.select()}try{navigator.clipboard.writeText(d).then(()=>toast('コピーしました')).catch(()=>document.execCommand('copy'))}catch(e){try{document.execCommand('copy')}catch(_){}}}
+async function exp(){const d=await bkDataAsync(),t=$('bk');if(t){t.value=d;t.select()}try{navigator.clipboard.writeText(d).then(()=>toast('コピーしました')).catch(()=>document.execCommand('copy'))}catch(e){try{document.execCommand('copy')}catch(_){}}}
 async function expFile(){
-  const data=bkData();
+  const data=await bkDataAsync();
   const fname='studylog_all_backup_'+dk(Date.now()).replace(/-/g,'')+'.json';
   const blob=new Blob([data],{type:'application/json'});
   try{
@@ -2615,6 +2845,7 @@ async function applySrsImport(cards,tags,overwrite,media){
   for(const c of (cards||[])){
     if(!c.id)c.id=srsGenId();
     srsEnsureFsrs(c);
+    await srsMigrateCardImages(c);
     if(c.tag&&c.tag!==SRS_UNTAG&&!SRS.tags.includes(c.tag))SRS.tags.push(c.tag);
     const ix=SRS.cards.findIndex(x=>x.id===c.id);
     if(ix>=0)SRS.cards[ix]=c;else SRS.cards.push(c);
