@@ -1430,14 +1430,21 @@ function vMat(){
   return peHtml+matsCard+aiCard+fbCard+bkCard;
 }
 function setSub(id,k,v){const s=sub(id);if(!s)return;s[k]=v;save();if(k!=='goal'&&k!=='name')render()}
+function vMatCardHtml(m){return `<div class="bk ${m.arc?'arc':''}"><button type="button" class="fav-pin ${m.fav?'on':''}" onclick="toggleFav(${m.id},event)">${m.fav?'★':'☆'}</button>${cover(m,'cv-btn',`onclick="pickPhoto(${m.id})"`)}<b>${m.arc?'<span class="arc-tag">完了</span> ':''}${esc(m.title)}</b>${pg(m)}<button class="g" style="width:100%;padding:4px;font-size:11px;margin-top:4px" onclick="pe=${m.id};render();if($('main'))$('main').scrollTo(0,0)">設定</button></div>`}
 function vSubs(){
-  if(!S.subs.length)return '<div class="sub">まだありません</div>';
-  return S.subs.map(s=>{
+  if(!S.subs.length&&!S.mats.length)return '<div class="sub">まだありません</div>';
+  const subIds=new Set(S.subs.map(s=>String(s.id)));
+  const orphanAll=S.mats.filter(m=>!subIds.has(String(m.sid)));
+  const orphanVis=orphanAll.filter(m=>showArcMat||!m.arc);
+  const orphanHid=orphanAll.filter(m=>m.arc).length;
+  const subHtml=S.subs.map(s=>{
     const allSubMats=S.mats.filter(m=>m.sid==s.id),ms=allSubMats.filter(m=>showArcMat||!m.arc),hidArc=allSubMats.filter(m=>m.arc).length,c=scol(s);
     return `<div class="dh" style="align-items:center;margin-top:14px"><span class="cat-tag"><i style="background:${c}"></i>${esc(s.name)}${!showArcMat&&hidArc?`<span class="sub" style="font-weight:400;font-size:11px">（完了${hidArc}）</span>`:''}</span><button class="g" style="padding:3px 8px;font-size:11px" onclick="es=es==${s.id}?null:${s.id};render()">科目編集</button></div>`
     +(es==s.id?`<div style="margin:6px 0 10px;padding:10px;background:var(--surf);border-radius:10px"><div class="row" style="align-items:center;margin-bottom:8px"><div class="sub" style="flex:none;width:70px">科目名</div><input value="${esc(s.name)}" oninput="setSub(${s.id},'name',this.value)" style="margin:0;background:var(--card)"></div><div class="row" style="align-items:center;margin-bottom:8px"><div class="sub" style="flex:none;width:70px">週目標(h)</div><input type="number" min="0" step="0.5" value="${s.goal||''}" placeholder="なし" oninput="setSub(${s.id},'goal',+this.value||0)" style="margin:0;background:var(--card)"></div><div class="row" style="flex-wrap:wrap;gap:6px">${COL.map(x=>`<button class="sw ${x==c?'on':''}" style="background:${x}" onclick="setSub(${s.id},'color','${x}')"></button>`).join('')}</div>${allSubMats.length?'':`<button class="g" style="width:100%;margin-top:10px;color:var(--err);padding:8px" onclick="reqDelSub(${s.id})">この科目を削除</button>`}</div>`:'')
-    +(ms.length?`<div class="gr" style="margin-top:6px">${ms.map(m=>`<div class="bk ${m.arc?'arc':''}"><button type="button" class="fav-pin ${m.fav?'on':''}" onclick="toggleFav(${m.id},event)">${m.fav?'★':'☆'}</button>${cover(m,'cv-btn',`onclick="pickPhoto(${m.id})"`)}<b>${m.arc?'<span class="arc-tag">完了</span> ':''}${esc(m.title)}</b>${pg(m)}<button class="g" style="width:100%;padding:4px;font-size:11px;margin-top:4px" onclick="pe=${m.id};render();if($('main'))$('main').scrollTo(0,0)">設定</button></div>`).join('')}</div>`:`<div class="sub" style="margin:6px 0">${hidArc?`進行中の教材なし（アーカイブ済み ${hidArc}冊）`:'教材がありません'}</div>`);
+    +(ms.length?`<div class="gr" style="margin-top:6px">${ms.map(vMatCardHtml).join('')}</div>`:`<div class="sub" style="margin:6px 0">${hidArc?`進行中の教材なし（アーカイブ済み ${hidArc}冊）`:'教材がありません'}</div>`);
   }).join('');
+  const orphanHtml=orphanAll.length?`<div class="dh" style="align-items:center;margin-top:14px"><span class="cat-tag"><i style="background:#94a3b8"></i>未分類の教材${!showArcMat&&orphanHid?`<span class="sub" style="font-weight:400;font-size:11px">（完了${orphanHid}）</span>`:''}</span></div>`+(orphanVis.length?`<div class="gr" style="margin-top:6px">${orphanVis.map(vMatCardHtml).join('')}</div>`:`<div class="sub" style="margin:6px 0">${orphanHid?`進行中の教材なし（アーカイブ済み ${orphanHid}冊）`:'教材がありません'}</div>`):'';
+  return subHtml+orphanHtml;
 }
 
 const GK=[['d','日付',/日付|日|date|day/i],['s','開始時刻',/開始|start/i],['m','教材',/教材|参考書|タイトル|名称|material|title|name/i],['t','時間',/時間|分|duration|time/i],['a','量',/量|ページ|問|amount|page/i],['n','メモ',/メモ|コメント|memo|comment|note/i],['c','科目',/カテゴリ|科目|category|subject/i]];
@@ -1926,15 +1933,22 @@ async function syncWithFirebase(opts={}){
     });
 
     // 6. Merge meta (subs, goals, pet, homeOrder, etc.)
-    const lMetaT=Date.parse(S.metaUpdatedAt||'')||0;
+    const isFreshLocal=!S.mats.length&&!S.logs.length&&!S.subs.length;
+    const lMetaT=isFreshLocal?0:(Date.parse(S.metaUpdatedAt||'')||0);
     const rMetaT=Date.parse(remoteMeta?.updatedAt||'')||0;
-    let pushMetaNeeded=!remoteMeta||lMetaT>rMetaT;
+    const rSubs=Array.isArray(remoteMeta?.subs)?remoteMeta.subs:[];
+    const subMap=new Map();
+    if(rMetaT>=lMetaT){
+      rSubs.forEach(s=>subMap.set(String(s.id),s));
+      S.subs.forEach(s=>{if(!subMap.has(String(s.id)))subMap.set(String(s.id),s)});
+    }else{
+      S.subs.forEach(s=>subMap.set(String(s.id),s));
+      rSubs.forEach(s=>{if(!subMap.has(String(s.id)))subMap.set(String(s.id),s)});
+    }
+    S.subs=[...subMap.values()];
+    const subsExpanded=S.subs.length>rSubs.length;
+    let pushMetaNeeded=!remoteMeta||lMetaT>rMetaT||subsExpanded;
     if(remoteMeta&&rMetaT>=lMetaT){
-      if(Array.isArray(remoteMeta.subs)&&remoteMeta.subs.length){
-        const subMap=new Map(remoteMeta.subs.map(s=>[String(s.id),s]));
-        S.subs.forEach(s=>{if(!subMap.has(String(s.id)))subMap.set(String(s.id),s)});
-        S.subs=[...subMap.values()];
-      }
       if(remoteMeta.goal!=null)S.goal=remoteMeta.goal;
       if(remoteMeta.dgoal!=null)S.dgoal=remoteMeta.dgoal;
       if(remoteMeta.minDay!=null)S.minDay=remoteMeta.minDay;
@@ -1943,9 +1957,10 @@ async function syncWithFirebase(opts={}){
       if(remoteMeta.tmrFavOnly!=null)S.tmrFavOnly=remoteMeta.tmrFavOnly;
       if(remoteMeta.campGoal!=null)S.campGoal=remoteMeta.campGoal;
       S.pet=mergePet(S.pet,remoteMeta.pet);
-      S.metaUpdatedAt=remoteMeta.updatedAt;
+      S.metaUpdatedAt=subsExpanded?new Date().toISOString():remoteMeta.updatedAt;
     }else if(remoteMeta){
       S.pet=mergePet(S.pet,remoteMeta.pet);
+      if(subsExpanded)S.metaUpdatedAt=new Date().toISOString();
     }
 
     // 7. Push local-newer items to Firestore
