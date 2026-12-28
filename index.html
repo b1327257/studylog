@@ -372,6 +372,40 @@ textarea{min-height:100px;font-size:13.5px;line-height:1.55}
   button.g:hover:not(:disabled){background:var(--card);border-color:rgba(128,128,128,.25)}
 }
 
+
+/* AI Study Coach (Gemini API) */
+.ai-chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
+.ai-chip{background:var(--surf);color:var(--tx);border:0.5px solid var(--bd);border-radius:999px;padding:5px 10px;font-size:11.5px;font-weight:600;cursor:pointer;line-height:1.2}
+.ai-chip.on{background:var(--ac-soft);color:var(--ac);border-color:var(--ac)}
+.ai-res{margin-top:12px;background:var(--surf);border:0.5px solid var(--bd);border-radius:14px;padding:14px 15px;font-size:13.5px;line-height:1.65;color:var(--tx)}
+.ai-res-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;padding-bottom:8px;border-bottom:0.5px solid var(--bd);font-size:11.5px;color:var(--sub)}
+.ai-res-body h3,.ai-res-body h4{font-size:13.5px;font-weight:700;color:var(--ac);margin:12px 0 4px;letter-spacing:-.01em}
+.ai-res-body h3:first-child,.ai-res-body h4:first-child{margin-top:0}
+.ai-res-body p{margin:0 0 8px}
+.ai-res-body p:last-child{margin-bottom:0}
+.ai-res-body ul,.ai-res-body ol{margin:4px 0 10px;padding-left:20px}
+.ai-res-body li{margin-bottom:4px}
+.ai-res-body strong{color:var(--tx);font-weight:700}
+.ai-err{margin-top:10px;padding:10px 12px;border-radius:11px;background:var(--err-soft);color:var(--err);font-size:12.5px;line-height:1.5}
+.ai-loading{display:flex;align-items:center;gap:8px;margin-top:10px;padding:12px 14px;border-radius:12px;background:var(--ac-soft);color:var(--ac);font-size:13px;font-weight:600}
+.ai-spin{width:15px;height:15px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:aiSpin .75s linear infinite;flex:none}
+@keyframes aiSpin{to{transform:rotate(360deg)}}
+
+
+/* Quick 1-Tap Log Tags & Streamlined Finish Form */
+.fin-hero{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surf);border-radius:14px;padding:11px 14px;margin-bottom:12px}
+.fin-hero-mat{font-size:14px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fin-hero-time{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ac);flex:none;letter-spacing:-.02em}
+.qtag-wrap{margin:10px 0 12px;display:flex;flex-direction:column;gap:7px}
+.qtag-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.qtag-cat{font-size:10.5px;color:var(--sub);font-weight:600;width:54px;flex:none}
+.qtag{background:var(--surf);color:var(--tx);border:0.5px solid var(--bd);border-radius:999px;padding:6px 11px;font-size:12px;font-weight:600;cursor:pointer;line-height:1.15;transition:background .12s,color .12s,border-color .12s}
+.qtag.on{background:var(--ac-soft);color:var(--ac);border-color:var(--ac)}
+.qtag.c-warn.on{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
+.qtag.c-bl.on{background:var(--bl-soft);color:var(--bl);border-color:var(--bl)}
+.det-toggle{width:100%;margin-top:10px;padding:8px 12px;font-size:12px;color:var(--sub);background:transparent;border:0.5px dashed var(--bd);border-radius:11px}
+.det-box{margin-top:10px;padding-top:10px;border-top:0.5px solid var(--bd)}
+
 </style></head><body>
 <div id="mini"></div>
 <div id="hdrw" class="hdr-wrap"><header class="hdr">
@@ -1062,17 +1096,51 @@ function moveHome(id,d){const o=homeOrder(),i=o.indexOf(id),j=i+d;if(j<0||j>=o.l
 /* 記録 */
 function setT(d,t){if(t)ed.nt=0;d=d||dk(ed.t);t=t||tm(ed.t);ed.t=new Date(d+'T'+t).getTime()||ed.t}
 function selEdMat(id){ed.mid=id;render()}
-function vForm(){const e=ed,m=mat(e.mid),pv=prevTo();
-return `<div class="card"><h2><span>${e.id?'記録を編集':e.fin?'記録を保存':'教材を選んで記録'}</span>${m?`<span style="color:${col(m)}">● ${esc(m.title)}</span>`:''}</h2>
-${logShelfHTML(e.mid,'selEdMat')}
+const QUICK_TAG_GROUPS=[
+  {cat:'手応え',cls:'',tags:['理解できた','要復習','つまずいた']},
+  {cat:'スタイル',cls:'c-bl',tags:['インプット','演習・過去問','暗記・復習']},
+  {cat:'状態',cls:'c-warn',tags:['絶好調','眠い・疲れ','スキマ時間']}
+];
+function hasMemoTag(memo,tag){return new RegExp('(?:^|\\s)#'+tag.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?:\\s|$)').test(memo||'')}
+function toggleMemoTag(tag){
+  if(!ed)return;
+  const token='#'+tag;
+  const cur=String(ed.memo||'');
+  if(hasMemoTag(cur,tag)){
+    ed.memo=cur.replace(new RegExp('(?:^|\\s)#'+tag.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=\\s|$)','g'),'').replace(/\s{2,}/g,' ').trim();
+  }else{
+    ed.memo=(cur.trim()?cur.trim()+' ':'')+token;
+  }
+  render();
+}
+function vQuickTags(memo){
+  return `<div class="qtag-wrap">${QUICK_TAG_GROUPS.map(g=>`<div class="qtag-row"><span class="qtag-cat">${g.cat}</span>${g.tags.map(t=>`<button type="button" class="qtag ${g.cls} ${hasMemoTag(memo,t)?'on':''}" onclick="toggleMemoTag('${t}')">${t}</button>`).join('')}</div>`).join('')}</div>`;
+}
+function vForm(){const e=ed,m=mat(e.mid),pv=prevTo(),isFin=Boolean(e.fin&&!e.id),showDet=!isFin||Boolean(e._det);
+const detFields=`${logShelfHTML(e.mid,'selEdMat')}
 <div class="row"><input type="date" value="${dk(e.t)}" oninput="setT(this.value,null)"><input type="time" value="${tm(e.t)}" oninput="setT(null,this.value)"></div>
 <div class="sub" style="margin-bottom:4px">学習時間（分）</div>
 <input type="number" min="0" placeholder="分" value="${Math.round(e.sec/60)}" oninput="ed.sec=+this.value*60">
 <div class="sub" style="margin-bottom:4px">量（${m?m.unit:''}）</div>
 <div class="row" style="align-items:center;margin-bottom:8px">${[-5,-1].map(d=>`<button type="button" class="g" style="flex:none;padding:10px" onclick="stp(${d})">${d}</button>`).join('')}<input id="ed_amt" type="number" min="0" value="${e.amt??''}" oninput="onAmt(this.value)" style="margin:0;text-align:center">${[1,5].map(d=>`<button type="button" class="g" style="flex:none;padding:10px" onclick="stp(${d})">＋${d}</button>`).join('')}</div>
 <div class="row"><input id="ed_fr" type="number" placeholder="開始位置${pv!=null?'（'+(pv+1)+'）':''}" value="${e.fr??''}" oninput="setFr(this.value)"><input id="ed_to" type="number" placeholder="終了位置" value="${e.to??''}" oninput="setTo(this.value)"></div>
-<div class="sub" style="margin-bottom:4px">集中度</div><div class="seg">${[1,2,3].map(n=>`<button type="button" class="${e.focus==n?'on':''}" onclick="ed.focus=ed.focus==${n}?0:${n};render()">${['△ いまいち','○ ふつう','◎ 集中'][n-1]}</button>`).join('')}</div>
-<input placeholder="メモ" value="${esc(e.memo||'')}" oninput="ed.memo=this.value">
+<input placeholder="自由メモ（任意）" value="${esc(e.memo||'')}" oninput="ed.memo=this.value">`;
+const focusBlock=`<div class="sub" style="margin-bottom:4px">集中度</div><div class="seg">${[1,2,3].map(n=>`<button type="button" class="${e.focus==n?'on':''}" onclick="ed.focus=ed.focus==${n}?0:${n};render()">${['△ いまいち','○ ふつう','◎ 集中'][n-1]}</button>`).join('')}</div>`;
+if(isFin){
+  return `<div class="card"><h2><span>記録を保存</span><span class="sub">タップだけで完了</span></h2>
+<div class="fin-hero"><div class="fin-hero-mat" style="color:${col(m)}">● ${esc(m?m.title:'未選択')}</div><div class="fin-hero-time">${hmFull(e.sec)}</div></div>
+${focusBlock}
+<div class="sub" style="margin-top:8px">ひとことタグ（任意・複数OK）</div>
+${vQuickTags(e.memo)}
+<div class="row"><button onclick="saveEd()">保存</button><button class="g" onclick="ed=null;render()">キャンセル</button></div>
+<button type="button" class="det-toggle" onclick="ed._det=!ed._det;render()">${showDet?'▾ 詳細を閉じる':'▸ 日時・量・自由メモを編集'}</button>
+${showDet?`<div class="det-box">${detFields}</div>`:''}</div>`;
+}
+return `<div class="card"><h2><span>${e.id?'記録を編集':'教材を選んで記録'}</span>${m?`<span style="color:${col(m)}">● ${esc(m.title)}</span>`:''}</h2>
+${detFields}
+${focusBlock}
+<div class="sub" style="margin-top:8px">ひとことタグ</div>
+${vQuickTags(e.memo)}
 <div class="row"><button onclick="saveEd()">保存</button><button class="g" onclick="ed=null;render()">キャンセル</button></div>${e.id?`<button type="button" class="g" style="width:100%;margin-top:8px;color:var(--err)" onclick="reqDelLog(${e.id})">この記録を削除</button>`:""}</div>`}
 function prevTo(){const m=mat(ed.mid),ls=S.logs.filter(x=>x.mid==ed.mid&&x.to!=null&&x.id!=ed.id&&x.t<=ed.t);return ls.length?Math.max(...ls.map(x=>x.to)):(m&&(m.from>1||m.total)?(m.from||1)-1:null)}
 function stp(d){const next=Math.max(0,(+ed.amt||0)+d);ed.amt=next;const pv=prevTo(),fr=(ed.fr!==''&&ed.fr!=null)?+ed.fr:(pv!=null?pv+1:null);if(fr!=null&&next>0){ed.to=fr+next-1;if($('ed_to'))$('ed_to').value=ed.to}if($('ed_amt'))$('ed_amt').value=ed.amt}
@@ -1168,21 +1236,171 @@ function vStat(){
 <div class="row" style="align-items:baseline;justify-content:space-between"><div>${mode==='month'?`<div class="sub" style="margin-bottom:2px">${r.label}の合計</div>`:''}<div class="big">${hmFull(tot)}</div><div class="sub">平均 ${hm(tot/r.bk.length)} ／ 連続 ${streak()}日</div></div>${!tot&&hasAny?`<button class="g" style="flex:none;padding:6px 10px;font-size:12px" onclick="jumpLatest();render()">最新記録の期間へ移動</button>`:''}</div>
 ${mode==='day'?dayTimelineView(r):mode==='week'?weekComparisonView(r,matOrder):`${stackedBars(r.bk,matOrder)}${monthSummaryList()}${matSummaryList(pm,tot,ls)}`}</div>`;
   const donutCard=`<div class="card"><h2>時間配分</h2>${pm.length?`<div class="row" style="align-items:center;gap:14px"><div class="donut" style="background:conic-gradient(${gr})"></div><div style="flex:1;min-width:0">${pm.map(([id,o])=>{const m=mat(id);return `<div class="lg"><b style="background:${col(m)}"></b><span class="lt">${esc(m?m.title:'削除済み')}</span><em>${hm(o.s)} (${Math.round(o.s/tot*100)}%)</em></div>`}).join('')}</div></div>`:'<div class="sub">この期間の記録はありません</div>'}</div>`;
-  const promptCard=`<div class="card"><h2>分析用プロンプト</h2><select onchange="pu=+this.value;ptxt=''">${['週・月の振り返り','ペース見直し（遅れ・偏りの確認）','時間帯と集中度の分析','試験前の戦略（優先順位と配分）','教材の見直し（効果の比較）','やる気が落ちたときの立て直し'].map((x,i)=>`<option value="${i}" ${pu==i?'selected':''}>${x}</option>`).join('')}</select>
-<button onclick="gen()" style="width:100%">作成してコピー</button>${ptxt?`<textarea id="pt" style="margin-top:8px" readonly>${esc(ptxt)}</textarea>`:''}</div>`;
+  const promptCard=vAiAnalysisCard(r);
   if(isWide()){
     return `<div class="ipad-grid stat-grid"><div class="ipad-col">${mainCard}${heat()}${promptCard}</div><div class="ipad-col">${donutCard}${prog()}${timeZoneCard(H)}</div></div>`;
   }
   return mainCard+donutCard+heat()+prog()+timeZoneCard(H)+promptCard;
 }
-function gen(){const r=range(),ls=inR(r.a,r.b),tot=sm(ls),H=hours(ls),pm=perMat(ls);
-const day=r.bk.map(x=>{const s=sm(inR(x[0],x[1]));return s?`${x[2]}:${hm(s)}`:''}).filter(Boolean).join('、')||'なし';
-const hr=H.map((s,i)=>[i,s]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>`${x[0]}時台:${hm(x[1])}`).join('、')||'なし';
-const mt=pm.map(([id,o])=>{const m=mat(id);return `・${m?m.title:'削除済み'}（${m&&sub(m.sid)?sub(m.sid).name:''}）：${hm(o.s)}${o.a?'／'+o.a+(m?m.unit:''):''}／平均集中度${avg(o.f)}（3段階）`}).join('\n')||'なし';
-const memo=ls.filter(l=>l.memo).sort((a,b)=>b.t-a.t).slice(0,6).map(l=>`・${dk(l.t)} ${mat(l.mid)?mat(l.mid).title:''}：${l.memo}`).join('\n')||'なし';
-const q=['全体を振り返り、良かった点と課題を指摘してください。','目標ペースに対する遅れや教材ごとの偏りを指摘し、立て直し案を出してください。','集中できている時間帯と、そうでない時間帯の傾向を分析し、教材の割り当て方を提案してください。','試験日までの残り期間を想定し、教材ごとの進捗と残り量から、優先順位と時間配分の戦略を提案してください（試験日は私が補足します）。','教材ごとの時間・量・集中度から、効果が高い教材と見直すべき教材を指摘し、継続・縮小・変更の提案をしてください。','最近モチベーションが落ちています。記録から無理のないペースを見直し、再開しやすい小さな行動を提案してください。'][pu];
-ptxt=`あなたは学習コーチです。以下は私の勉強記録（${r.label}）の集計です。${q}\n\n【概要】合計${hm(tot)}、平均${hm(tot/r.bk.length)}、連続学習${streak()}日\n【期間別】${day}\n【教材別】\n${mt}\n【教材の進捗】\n${progLines()}\n【時間帯別の上位】${hr}\n【メモ】\n${memo}\n\n【お願い】1.良かった点 2.課題 3.次の1週間の具体的な行動（3つ）を、簡潔に。`;
-render();const t=$('pt');if(t){t.select();try{navigator.clipboard.writeText(ptxt).then(()=>toast('コピーしました')).catch(()=>document.execCommand('copy'))}catch(e){try{document.execCommand('copy')}catch(_){}}}}
+const AI_CFG_KEY='studylog_ai_config';
+const AI_DEF_MODEL='gemini-3.5-flash';
+const AI_PRESETS=[
+  {id:'gemini-3.5-flash',label:'3.5 Flash（標準）'},
+  {id:'gemini-3.8-flash',label:'3.8 Flash（高精度）'},
+  {id:'gemini-3.5-flash-lite',label:'3.5 Flash-Lite（軽量）'}
+];
+const AI_THEMES=['週・月の振り返り','ペース見直し（遅れ・偏りの確認）','時間帯と集中度の分析','試験前の戦略（優先順位と配分）','教材の見直し（効果の比較）','やる気が落ちたときの立て直し'];
+let aiNote='',aiBusy=false,aiErr='',aiRes=null;
+function loadAiCfg(){
+  try{
+    const o=JSON.parse(localStorage.getItem(AI_CFG_KEY)||'null');
+    if(o&&typeof o==='object')return {apiKey:String(o.apiKey||'').trim(),model:String(o.model||AI_DEF_MODEL).trim()||AI_DEF_MODEL};
+  }catch(_){}
+  return {apiKey:'',model:AI_DEF_MODEL};
+}
+let aiForm=loadAiCfg();
+function saveAiCfg(){
+  aiForm={apiKey:String(aiForm.apiKey||'').trim(),model:String(aiForm.model||AI_DEF_MODEL).trim()||AI_DEF_MODEL};
+  try{localStorage.setItem(AI_CFG_KEY,JSON.stringify(aiForm))}catch(_){}
+  toast(aiForm.apiKey?'AI設定を保存しました':'APIキーをクリアしました');
+  render();
+}
+function setAiPreset(m){aiForm.model=m;render()}
+function clearAiCfg(){
+  aiForm={apiKey:'',model:AI_DEF_MODEL};
+  try{localStorage.removeItem(AI_CFG_KEY)}catch(_){}
+  toast('AI設定をクリアしました');
+  render();
+}
+function vAiCard(){
+  const cfg=loadAiCfg(),hasKey=Boolean(cfg.apiKey);
+  return `<div class="card" id="aiCfgCard">
+    <h2><span>AI 学習分析（Gemini API）</span><span class="fb-pill ${hasKey?'ok':''}">${hasKey?'設定済み':'未設定'}</span></h2>
+    <div class="sub" style="margin-bottom:3px">Gemini API Key（この端末にのみ保存）</div>
+    <input type="password" placeholder="AIza..." autocomplete="off" value="${esc(aiForm.apiKey)}" oninput="aiForm.apiKey=this.value">
+    <div class="sub" style="margin-bottom:4px">使用モデル（デフォルト：${AI_DEF_MODEL}）</div>
+    <div class="ai-chips">${AI_PRESETS.map(p=>`<button type="button" class="ai-chip ${aiForm.model===p.id?'on':''}" onclick="setAiPreset('${p.id}')">${esc(p.label)}</button>`).join('')}</div>
+    <input type="text" placeholder="${AI_DEF_MODEL}" autocomplete="off" value="${esc(aiForm.model)}" oninput="aiForm.model=this.value">
+    <div class="fb-note">振り返りタブからワンタップで AI 分析を実行できます（自分辞書の Gemini API キーをそのまま流用できます）。</div>
+    <div class="row">
+      <button type="button" onclick="saveAiCfg()">保存</button>
+      ${hasKey?`<button type="button" class="g" style="color:var(--err)" onclick="clearAiCfg()">クリア</button>`:''}
+    </div>
+  </div>`;
+}
+function buildAnalysisPrompt(){
+  const r=range(),ls=inR(r.a,r.b),tot=sm(ls),H=hours(ls),pm=perMat(ls);
+  const day=r.bk.map(x=>{const s=sm(inR(x[0],x[1]));return s?`${x[2]}:${hm(s)}`:''}).filter(Boolean).join('、')||'なし';
+  const hr=H.map((s,i)=>[i,s]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>`${x[0]}時台:${hm(x[1])}`).join('、')||'なし';
+  const mt=pm.map(([id,o])=>{const m=mat(id);return `・${m?m.title:'削除済み'}（${m&&sub(m.sid)?sub(m.sid).name:''}）：${hm(o.s)}${o.a?'／'+o.a+(m?m.unit:''):''}／平均集中度${avg(o.f)}（3段階）`}).join('\n')||'なし';
+  const tagAll={},tagMat={};
+  ls.forEach(l=>{
+    const ms=String(l.memo||'').match(/#[^\s#]+/g);
+    if(!ms)return;
+    const mn=mat(l.mid)?mat(l.mid).title:'削除済み';
+    ms.forEach(tk=>{tagAll[tk]=(tagAll[tk]||0)+1;if(!tagMat[mn])tagMat[mn]={};tagMat[mn][tk]=(tagMat[mn][tk]||0)+1});
+  });
+  const tagSum=Object.entries(tagAll).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k}:${v}回`).join('、')||'なし';
+  const tagByMat=Object.entries(tagMat).map(([mn,o])=>`・${mn}：${Object.entries(o).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k}×${v}`).join(' ')}`).join('\n');
+  const memo=ls.filter(l=>l.memo).sort((a,b)=>b.t-a.t).slice(0,8).map(l=>`・${dk(l.t)} ${mat(l.mid)?mat(l.mid).title:''}：${l.memo}`).join('\n')||'なし';
+  const q=['全体を振り返り、良かった点と課題を指摘してください。','目標ペースに対する遅れや教材ごとの偏りを指摘し、立て直し案を出してください。','集中できている時間帯と、そうでない時間帯の傾向を分析し、教材の割り当て方を提案してください。','試験日までの残り期間や現在のペースを踏まえ、教材ごとの進捗と残り量から、優先順位と時間配分の戦略を提案してください。','教材ごとの時間・量・集中度から、効果が高い教材と見直すべき教材を指摘し、継続・縮小・変更の提案をしてください。','最近モチベーションが落ちています。記録から無理のないペースを見直し、再開しやすい小さな行動を提案してください。'][pu];
+  const extra=aiNote.trim()?`\n【補足メモ】${aiNote.trim()}`:'';
+  return `あなたは学習コーチです。以下は私の勉強記録（${r.label}）の集計です。${q}\n\n【概要】合計${hm(tot)}、平均${hm(tot/r.bk.length)}、連続学習${streak()}日（週目標${S.goal}時間／1日目標${DG()}分）\n【期間別】${day}\n【教材別】\n${mt}\n【教材の進捗】\n${progLines()}\n【時間帯別の上位】${hr}\n【ひとことタグ集計】${tagSum}${tagByMat?'\n'+tagByMat:''}\n【メモ・タグ履歴】\n${memo}${extra}\n\n【出力形式のお願い】\n見出しは「### 1. 良かった点」「### 2. 課題と気づき」「### 3. 次の1週間の具体的アクション（3つ）」の3つに整理し、記録の数値に触れながら実践的かつ簡潔に日本語で答えてください。`;
+}
+function renderAiMd(md){
+  const lines=String(md||'').replace(/\r\n?/g,'\n').split('\n');
+  let out='',inUl=false,inOl=false;
+  const closeLists=()=>{if(inUl){out+='</ul>';inUl=false}if(inOl){out+='</ol>';inOl=false}};
+  const fmt=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/`([^`]+)`/g,'<code>$1</code>');
+  for(const raw of lines){
+    const l=raw.trim();
+    if(!l){closeLists();continue}
+    const hm3=l.match(/^#{1,4}\s+(.+)$/);
+    if(hm3){closeLists();out+=`<h3>${fmt(hm3[1])}</h3>`;continue}
+    const ul=l.match(/^(?:[-*•・])\s+(.+)$/);
+    if(ul){if(inOl){out+='</ol>';inOl=false}if(!inUl){out+='<ul>';inUl=true}out+=`<li>${fmt(ul[1])}</li>`;continue}
+    const ol=l.match(/^\d+[.)．、]\s*(.+)$/);
+    if(ol){if(inUl){out+='</ul>';inUl=false}if(!inOl){out+='<ol>';inOl=true}out+=`<li>${fmt(ol[1])}</li>`;continue}
+    closeLists();
+    out+=`<p>${fmt(l)}</p>`;
+  }
+  closeLists();
+  return out;
+}
+function vAiAnalysisCard(r){
+  const cfg=loadAiCfg(),hasKey=Boolean(cfg.apiKey);
+  return `<div class="card">
+    <h2><span>AI 学習コーチ分析</span><span class="sub">${esc(cfg.model)}</span></h2>
+    <select onchange="pu=+this.value;ptxt=''">${AI_THEMES.map((x,i)=>`<option value="${i}" ${pu==i?'selected':''}>${x}</option>`).join('')}</select>
+    <input type="text" placeholder="補足メモ（任意：例「試験まであと3か月」「法規を強化したい」）" value="${esc(aiNote)}" oninput="aiNote=this.value">
+    <div class="row">
+      <button type="button" onclick="runAiAnalysis()" ${aiBusy?'disabled':''}>${aiBusy?'分析中...':'✨ AIで分析する'}</button>
+      <button type="button" class="g" style="flex:0 0 auto" onclick="gen()">プロンプトをコピー</button>
+    </div>
+    ${!hasKey?`<div class="sub" style="margin-top:6px">※ 設定タブで Gemini API キーを登録するとここで直接分析できます。</div>`:''}
+    ${aiBusy?`<div class="ai-loading"><span class="ai-spin"></span><span>${esc(cfg.model)} で記録を分析しています...</span></div>`:''}
+    ${aiErr?`<div class="ai-err">${esc(aiErr)}</div>`:''}
+    ${aiRes?`<div class="ai-res">
+      <div class="ai-res-hd">
+        <span>${esc(aiRes.theme)}（${esc(aiRes.period)}） ・ ${esc(aiRes.model)}</span>
+        <span style="display:flex;gap:6px"><button type="button" class="g" style="padding:3px 8px;font-size:11px" onclick="copyAiRes()">コピー</button><button type="button" class="g" style="padding:3px 8px;font-size:11px" onclick="aiRes=null;aiErr='';render()">閉じる</button></span>
+      </div>
+      <div class="ai-res-body">${renderAiMd(aiRes.text)}</div>
+    </div>`:''}
+    ${ptxt?`<textarea id="pt" style="margin-top:8px" readonly>${esc(ptxt)}</textarea>`:''}
+  </div>`;
+}
+function copyAiRes(){
+  if(!aiRes||!aiRes.text)return;
+  try{navigator.clipboard.writeText(aiRes.text).then(()=>toast('分析結果をコピーしました')).catch(()=>toast('コピーに失敗しました',true))}catch(_){toast('コピーに失敗しました',true)}
+}
+async function runAiAnalysis(){
+  const cfg=loadAiCfg();
+  if(!cfg.apiKey){
+    toast('設定タブで Gemini API キーを登録してください');
+    tab='mat';render();
+    setTimeout(()=>{const el=$('aiCfgCard');if(el)el.scrollIntoView({behavior:'smooth',block:'center'})},80);
+    return;
+  }
+  const r=range(),prompt=buildAnalysisPrompt();
+  aiBusy=true;aiErr='';render();
+  try{
+    const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const resp=await fetch(url,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        contents:[{role:'user',parts:[{text:prompt}]}],
+        generationConfig:{temperature:0.4,maxOutputTokens:4096}
+      })
+    });
+    const data=await resp.json().catch(()=>({}));
+    if(!resp.ok){
+      const msg=(data&&data.error&&data.error.message)||`HTTP ${resp.status}`;
+      if(resp.status===400||resp.status===403)throw new Error(`APIキーまたは権限エラー（HTTP ${resp.status}）: ${msg}`);
+      if(resp.status===404)throw new Error(`モデル「${cfg.model}」が見つかりません（設定タブでモデル名を確認してください）`);
+      if(resp.status===429)throw new Error('無料枠の利用上限に達しました。少し待ってから再度お試しください。');
+      throw new Error(msg);
+    }
+    const cand=data&&data.candidates&&data.candidates[0];
+    const parts=(cand&&cand.content&&cand.content.parts)||[];
+    const text=parts.map(p=>p.text||'').join('').trim();
+    if(!text)throw new Error('AIから回答を取得できませんでした。時間をおいて再度お試しください。');
+    const cut=cand&&cand.finishReason==='MAX_TOKENS'?'\n\n（※出力上限に達したため途中で終了しました）':'';
+    aiRes={theme:AI_THEMES[pu]||'',period:r.label,model:cfg.model,text:text+cut};
+  }catch(e){
+    aiErr=e&&e.message?e.message:'通信エラーが発生しました';
+  }finally{
+    aiBusy=false;
+    render();
+  }
+}
+function gen(){
+  ptxt=buildAnalysisPrompt();
+  render();
+  const t=$('pt');
+  if(t){t.select();try{navigator.clipboard.writeText(ptxt).then(()=>toast('コピーしました')).catch(()=>document.execCommand('copy'))}catch(e){try{document.execCommand('copy')}catch(_){}}}
+}
 
 /* 設定・教材管理・統合バックアップ */
 function vAddMatForm(){
@@ -1202,13 +1420,14 @@ function vMat(){
   const peHtml=vPe();
   const matsCard=`<div class="card"><h2><span>教材一覧</span><div style="display:flex;gap:6px">${arcCnt?`<button class="g" style="padding:5px 9px;font-size:11px" onclick="showArcMat=!showArcMat;render()">${showArcMat?'アーカイブを隠す':`📦 アーカイブ済み（${arcCnt}）`}</button>`:''}<button class="g" style="padding:5px 10px;font-size:12px" onclick="showAddMat=!showAddMat;render()">${openAdd?'閉じる':'＋ 教材を追加'}</button></div></h2>${openAdd?vAddMatForm():''}${vSubs()}</div>`;
   const fbCard=vFbCard();
+  const aiCard=vAiCard();
   const bkCard=`<div class="card"><h2><span>バックアップ（JSON）</span><span class="sub">記録${S.logs.length}件 / 教材${S.mats.length}冊</span></h2>
 <div class="row"><button onclick="expFile()">書き出し（JSON）</button><button class="g" onclick="$('jf').click()">ファイルから復元</button></div>
 <input id="jf" type="file" accept=".json,application/json" style="display:none" onchange="impFile2(this)"></div>`;
   if(isWide()){
-    return `<div class="ipad-grid mat-grid"><div class="ipad-col">${matsCard}</div><div class="ipad-col">${peHtml}${fbCard}${bkCard}</div></div>`;
+    return `<div class="ipad-grid mat-grid"><div class="ipad-col">${matsCard}</div><div class="ipad-col">${peHtml}${aiCard}${fbCard}${bkCard}</div></div>`;
   }
-  return peHtml+matsCard+fbCard+bkCard;
+  return peHtml+matsCard+aiCard+fbCard+bkCard;
 }
 function setSub(id,k,v){const s=sub(id);if(!s)return;s[k]=v;save();if(k!=='goal'&&k!=='name')render()}
 function vSubs(){
